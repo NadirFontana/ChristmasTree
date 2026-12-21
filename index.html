@@ -1,0 +1,2640 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Buon Natale — ASCII 3D</title>
+<style>
+  :root {
+    --bg: #05070f;
+    --panel: rgba(5, 8, 18, 0.86);
+    --border: rgba(130, 165, 220, 0.34);
+    --gold: #ffd45a;
+    --text: #dce6f7;
+    --muted: #7e90b0;
+    --mono: Consolas, Menlo, "DejaVu Sans Mono", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background: var(--bg);
+    overflow: hidden;
+    font-family: var(--mono);
+    color: var(--text);
+  }
+  body {
+    position: relative;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
+  }
+  #c {
+    display: block;
+    width: 100%;
+    height: 100%;
+    cursor: grab;
+  }
+  #c:active { cursor: grabbing; }
+
+  /* Barra inferiore: telemetria ASCII a sinistra, controlli a destra (come versione precedente!) */
+  .ascii-bar {
+    position: fixed;
+    right: max(12px, env(safe-area-inset-right));
+    bottom: max(12px, env(safe-area-inset-bottom));
+    z-index: 30;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px;
+  }
+  .abtn {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    line-height: 1;
+    letter-spacing: 0.03em;
+    color: var(--text);
+    background: var(--panel);
+    border: 1px solid var(--border);
+    padding: 7px 10px;
+    cursor: pointer;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    transition: border-color 0.15s, color 0.15s, background 0.15s;
+  }
+  .abtn:hover, .abtn.active {
+    border-color: var(--gold);
+    color: var(--gold);
+    background: rgba(12, 18, 36, 0.94);
+  }
+  .abtn.gold { color: var(--gold); border-color: rgba(255, 212, 90, 0.50); }
+
+  /* Suggerimento discreto sopra la barra solo in vista QR o quando si vuole trasformare */
+  .hint-pill {
+    position: fixed;
+    left: 50%;
+    bottom: max(50px, calc(env(safe-area-inset-bottom) + 46px));
+    transform: translateX(-50%);
+    z-index: 15;
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+    background: rgba(5, 8, 18, 0.72);
+    border: 1px dashed rgba(130, 165, 220, 0.28);
+    padding: 4px 12px;
+    white-space: nowrap;
+    cursor: pointer;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s, color 0.15s, border-color 0.15s;
+  }
+  .hint-pill.visible { opacity: 1; pointer-events: auto; }
+  .hint-pill:hover { color: var(--gold); border-color: rgba(255, 212, 90, 0.55); }
+
+  .studio {
+    position: fixed;
+    right: max(12px, env(safe-area-inset-right));
+    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 38px);
+    z-index: 25;
+    width: min(304px, calc(100vw - 24px));
+    max-height: calc(100vh - 68px);
+    overflow-y: auto;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    padding: 11px 13px;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    box-shadow: 0 14px 40px rgba(0, 0, 0, 0.65);
+    display: none;
+  }
+  .studio.open { display: block; }
+
+  .sec-head {
+    font-size: 11px;
+    color: var(--gold);
+    letter-spacing: 0.05em;
+    padding-bottom: 6px;
+    margin-bottom: 9px;
+    border-bottom: 1px dashed var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .url-input {
+    width: 100%;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text);
+    background: rgba(3, 5, 12, 0.88);
+    border: 1px solid var(--border);
+    padding: 6px 8px;
+    margin-bottom: 10px;
+    outline: none;
+  }
+  .url-input:focus { border-color: var(--gold); }
+
+  .ctrl-group { margin-bottom: 10px; }
+  .ctrl-label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 10.5px;
+    color: var(--muted);
+    margin-bottom: 5px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+  .ctrl-label .hex { color: var(--text); }
+
+  /* Campioni colore in stile glifo ASCII [#] invece di quadratini CSS piatti */
+  .swatches {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+  }
+  .swatch {
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1;
+    padding: 4px 5px;
+    background: rgba(4, 7, 15, 0.92);
+    border: 1px solid rgba(130, 165, 220, 0.25);
+    cursor: pointer;
+    transition: border-color 0.12s, transform 0.12s, text-shadow 0.12s;
+  }
+  .swatch:hover { transform: translateY(-1px); border-color: rgba(255, 255, 255, 0.6); }
+  .swatch.active {
+    border-color: var(--gold);
+    background: rgba(18, 26, 48, 0.95);
+    text-shadow: 0 0 8px currentColor;
+  }
+  .picker-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    border: 1px solid var(--border);
+    padding: 2px 5px 2px 3px;
+    height: 22px;
+    font-size: 10px;
+    color: var(--muted);
+    cursor: pointer;
+    background: rgba(4, 7, 15, 0.92);
+  }
+  .picker-wrap input[type="color"] {
+    width: 15px;
+    height: 15px;
+    border: 0;
+    padding: 0;
+    background: transparent;
+    cursor: pointer;
+  }
+
+  .row-btns {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px dashed var(--border);
+  }
+  .row-btns .abtn { flex: 1; text-align: center; padding: 6px 7px; font-size: 11px; }
+  .pbtn {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    color: var(--text);
+    background: rgba(10, 16, 32, 0.8);
+    border: 1px solid var(--border);
+    padding: 4px 7px;
+    cursor: pointer;
+  }
+  .pbtn:hover { border-color: var(--gold); color: var(--gold); }
+
+  .status-msg {
+    margin-top: 7px;
+    font-size: 10.5px;
+    color: #6ce89e;
+    min-height: 14px;
+    text-align: center;
+  }
+
+  /* Nascondi tutto tranne il pulsante [H] */
+  body.clean-ui .studio,
+  body.clean-ui .hint-pill,
+  body.clean-ui .ascii-bar .abtn:not([data-keep]) { display: none !important; }
+
+  @media (max-width: 540px) {
+    .abtn { font-size: 11px; padding: 6px 8px; }
+    .hint-pill { font-size: 10px; padding: 4px 9px; }
+    .studio { width: calc(100vw - 24px); padding: 10px 11px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<!-- Toolbar ASCII in basso a destra (come versione precedente) -->
+<div class="ascii-bar">
+  <button class="abtn gold" id="btnStudio" title="Colori e condivisione (C)">[* COLORI]</button>
+  <button class="abtn" id="btnQrMode" title="Trasforma l'albero in QR Code (Q)">[# QR]</button>
+  <button class="abtn" id="btnPause" title="Pausa / Riprendi (Spazio)">[||]</button>
+  <button class="abtn" id="btnReplay" title="Ricomincia (R)">[R]</button>
+  <button class="abtn" id="btnFire" title="Fuoco d'artificio ASCII (F)">[*]</button>
+  <button class="abtn" id="btnSaveQuick" title="Salva immagine PNG (S)">[PNG]</button>
+  <button class="abtn" id="btnHide" data-keep="1" title="Mostra/nascondi controlli (H)">[H]</button>
+</div>
+
+<!-- Suggerimento interattivo visibile in vista QR -->
+<button class="hint-pill" id="hintPill">inquadra il QR con lo smartphone * clicca per tornare all'albero</button>
+
+<!-- Pannello personalizzazione + QR URL (stile ASCII scuro coerente con l'albero) -->
+<div class="studio" id="studioPanel" role="dialog" aria-label="Personalizza albero e QR">
+  <div class="sec-head">
+    <span>+--[ * PERSONALIZZA ]--+</span>
+    <span id="qrVerTag" style="color:var(--muted);font-size:10px;">QR v3</span>
+  </div>
+
+  <input class="url-input" id="qrBaseUrl" type="url" placeholder="URL pubblico (auto su Vercel)">
+
+  <div class="ctrl-group">
+    <div class="ctrl-label"><span>Foglie</span><span class="hex" id="hexLeaf">#22B562</span></div>
+    <div class="swatches" id="swLeaf"></div>
+  </div>
+
+  <div class="ctrl-group">
+    <div class="ctrl-label"><span>Festone</span><span class="hex" id="hexGarland">#FFCC44</span></div>
+    <div class="swatches" id="swGarland"></div>
+  </div>
+
+  <div class="ctrl-group">
+    <div class="ctrl-label"><span>Stella</span><span class="hex" id="hexStar">#FFD84D</span></div>
+    <div class="swatches" id="swStar"></div>
+  </div>
+
+  <div class="row-btns" id="presetRow" style="border-top:1px dashed var(--border);"></div>
+
+  <div class="row-btns">
+    <button class="abtn gold" id="btnCopyUrl">[COPIA LINK]</button>
+    <button class="abtn" id="btnSaveQr">[SCARICA QR]</button>
+  </div>
+  <div class="row-btns" style="margin-top:5px;padding-top:0;border-top:0;">
+    <button class="abtn" id="btnToggleQrInner">[VISTA QR 3D]</button>
+    <button class="abtn" id="btnSavePng">[SALVA PNG]</button>
+  </div>
+  <div class="status-msg" id="studioStatus"></div>
+</div>
+
+<script>
+// BUON NATALE — 100% ASCII 3D (Full-screen, Adaptive & Responsive)
+// Stile coerente con l'albero: cielo stellato profondo, albero 3D scolpito su piattaforma QR,
+// scritta continua in corsivo a lucine intermittenti, Babbo Natale e renne 3D in orbita,
+// colori personalizzabili (foglie, festone, stella) e morphing 3D Albero <-> QR Code scansionabile.
+const TAU = Math.PI * 2;
+const CW = 6, CH = 10, FONT_PX = 10;
+const HANDLE = "@buon.natale.ascii * 2026";
+const SPIN = 15 * Math.PI / 180;
+
+// Timeline animazione
+const T_BASE    = [0.10, 1.05];
+const T_GROW    = [0.95, 5.40];
+const T_GARLAND = [4.90, 6.70];
+const T_BALLS   = [5.90, 7.80];
+const T_LIGHTS  = [7.40, 8.40];
+const T_GIFTS   = [6.40, 9.20];
+const T_STAR    = 8.60;
+const T_SANTA   = 9.60; // Babbo Natale entra da fuori schermo e accende "Buon Natale" passando esattamente sotto!
+const T_MSG     = T_SANTA;
+
+// Palette scena
+const GOLD   = [1.00, 0.82, 0.30];
+const RED    = [0.94, 0.13, 0.18];
+const WHITE  = [0.96, 0.98, 1.00];
+const SILVER = [0.84, 0.90, 0.98];
+const BLUE   = [0.22, 0.46, 0.98];
+const PLUM   = [0.78, 0.22, 0.56];
+const BROWN  = [0.46, 0.28, 0.15];
+const WARM   = [1.00, 0.85, 0.48];
+const CREAM  = [0.94, 0.91, 0.86];
+
+// Rampe 100% pure ASCII
+const RAMP = " .,:;-=+*#%@";
+const GAR  = "~=-+*=-~";
+
+// Geometria 3D con pivot al centro verticale dell'albero (rotazione completa 360° in ogni direzione!)
+const Y0 = 0.0, Y1 = 1.0, GROUND = -0.10;
+const QR_HALF = 0.54; // semilato della piattaforma QR 3D durante la vista QR
+const PIVOT_Y = 0.44, D_CAM = 3.4, BASE_TILT = 0.08;
+const IDLE_RESET_SEC = 7.0; // dopo 7 secondi di inattivita' torna dolcemente alla posizione iniziale
+let curTilt = BASE_TILT, CT = Math.cos(BASE_TILT), ST = Math.sin(BASE_TILT);
+let BASE_ROW_C = 64, HORIZON_ROW = 76;
+const LIGHT = norm3([-0.55, 0.68, 0.52]);
+const RIM   = norm3([0.75, 0.25, -0.55]);
+
+// ---- Stato colori personalizzabili (foglie, festone, stella) ----
+const DEFAULTS = { leaf: "#22b562", garland: "#ffcc44", star: "#ffd84d" };
+const theme = { ...DEFAULTS };
+const themeRGB = { leaf: [0.13, 0.71, 0.38], garland: [1, 0.8, 0.27], star: [1, 0.85, 0.3] };
+
+function hexToRgb01(hex) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || "").trim());
+  if (!m) return null;
+  const n = parseInt(m[1], 16);
+  return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+}
+function cleanHex(v, fallback) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(v || "").trim());
+  return m ? "#" + m[1].toLowerCase() : fallback;
+}
+function syncThemeRGB() {
+  themeRGB.leaf    = hexToRgb01(theme.leaf)    || [0.13, 0.71, 0.38];
+  themeRGB.garland = hexToRgb01(theme.garland) || [1.00, 0.80, 0.27];
+  themeRGB.star    = hexToRgb01(theme.star)    || [1.00, 0.85, 0.30];
+}
+function loadColorsFromUrl() {
+  const q1 = new URLSearchParams(location.search);
+  const hashStr = location.hash.startsWith("#") ? location.hash.slice(1) : "";
+  const q2 = new URLSearchParams(hashStr);
+  const pick = (k, k2) => q1.get(k) || q1.get(k2) || q2.get(k) || q2.get(k2);
+  theme.leaf    = cleanHex(pick("l", "leaf"), DEFAULTS.leaf);
+  theme.garland = cleanHex(pick("g", "garland"), DEFAULTS.garland);
+  theme.star    = cleanHex(pick("s", "star"), DEFAULTS.star);
+  syncThemeRGB();
+}
+function saveColorsToUrl() {
+  const params = `l=${theme.leaf.slice(1)}&g=${theme.garland.slice(1)}&s=${theme.star.slice(1)}`;
+  try {
+    if (location.protocol === "http:" || location.protocol === "https:") {
+      const u = new URL(location.href);
+      u.searchParams.set("l", theme.leaf.slice(1));
+      u.searchParams.set("g", theme.garland.slice(1));
+      u.searchParams.set("s", theme.star.slice(1));
+      history.replaceState(null, "", u.toString());
+    } else {
+      history.replaceState(null, "", "#" + params);
+    }
+  } catch (_) {}
+}
+
+// ---- PRNG deterministico ----
+function rng(seed) {
+  let a = seed >>> 0;
+  const r = () => {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  r.gauss = () => Math.sqrt(-2 * Math.log(1 - Math.min(0.999999, r()))) * Math.cos(TAU * r());
+  r.uni = (lo, hi) => lo + (hi - lo) * r();
+  return r;
+}
+
+function norm3(v) {
+  const l = Math.hypot(v[0], v[1], v[2]) || 1;
+  return [v[0] / l, v[1] / l, v[2] / l];
+}
+
+function envelope(y) {
+  const f = Math.min(1, Math.max(0, (y - Y0) / (Y1 - Y0)));
+  const base = 0.030 + 0.390 * (1 - f) ** 1.02;
+  const scallop = 1 + 0.075 * Math.sin(f * Math.PI * 11) * (1 - f * 0.65);
+  return base * scallop;
+}
+
+function fibSphere(n) {
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const k = i + 0.5;
+    const phi = Math.acos(1 - 2 * k / n);
+    const th = Math.PI * (1 + Math.sqrt(5)) * k;
+    out.push([Math.cos(th) * Math.sin(phi), Math.cos(phi), Math.sin(th) * Math.sin(phi)]);
+  }
+  return out;
+}
+
+// ---- Generatore QR Code ISO/IEC 18004 nativo (Versioni 1..10 EC-L, zero dipendenze) ----
+const QR = (() => {
+  const EXP = new Uint8Array(512), LOG = new Uint8Array(256);
+  for (let i = 0, v = 1; i < 255; i++) {
+    EXP[i] = v; LOG[v] = i;
+    v = (v << 1) ^ (v & 128 ? 0x11d : 0);
+  }
+  for (let i = 255; i < 512; i++) EXP[i] = EXP[i - 255];
+  const gfMul = (a, b) => (a && b) ? EXP[LOG[a] + LOG[b]] : 0;
+
+  const VERS = [
+    null,
+    [1, 21,  7, 1,  19, 0,  0, []],
+    [2, 25, 10, 1,  34, 0,  0, [6, 18]],
+    [3, 29, 15, 1,  55, 0,  0, [6, 22]],
+    [4, 33, 20, 1,  80, 0,  0, [6, 26]],
+    [5, 37, 26, 1, 108, 0,  0, [6, 30]],
+    [6, 41, 18, 2,  68, 0,  0, [6, 34]],
+    [7, 45, 20, 2,  78, 0,  0, [6, 22, 38]],
+    [8, 49, 24, 2,  97, 0,  0, [6, 24, 42]],
+    [9, 53, 30, 2, 116, 0,  0, [6, 26, 46]],
+    [10,57, 18, 2,  68, 2, 69, [6, 28, 50]]
+  ];
+
+  function rsGen(deg) {
+    let p = [1];
+    for (let i = 0; i < deg; i++) {
+      const next = new Array(p.length + 1).fill(0);
+      for (let j = 0; j < p.length; j++) {
+        next[j] ^= p[j];
+        next[j + 1] ^= gfMul(p[j], EXP[i]);
+      }
+      p = next;
+    }
+    return p;
+  }
+
+  function rsEncode(data, ecLen) {
+    const gen = rsGen(ecLen);
+    const res = new Uint8Array(ecLen);
+    for (let i = 0; i < data.length; i++) {
+      const factor = data[i] ^ res[0];
+      res.copyWithin(0, 1);
+      res[ecLen - 1] = 0;
+      for (let j = 0; j < ecLen; j++) res[j] ^= gfMul(gen[j + 1], factor);
+    }
+    return res;
+  }
+
+  function formatBits(mask) {
+    const data = (0b01 << 3) | mask;
+    let rem = data << 10;
+    for (let i = 14; i >= 10; i--) if ((rem >> i) & 1) rem ^= 0x537 << (i - 10);
+    return ((data << 10) | rem) ^ 0x5412;
+  }
+
+  function versionBits(ver) {
+    let rem = ver << 12;
+    for (let i = 17; i >= 12; i--) if ((rem >> i) & 1) rem ^= 0x1f25 << (i - 12);
+    return (ver << 12) | rem;
+  }
+
+  function encode(text) {
+    const bytes = new TextEncoder().encode(text);
+    let spec = null;
+    for (let v = 1; v < VERS.length; v++) {
+      const s = VERS[v];
+      const cap = s[3] * s[4] + s[5] * s[6];
+      const hdrBytes = v < 10 ? 2 : 3;
+      if (bytes.length + hdrBytes <= cap) { spec = s; break; }
+    }
+    if (!spec) return encode(text.slice(0, 260));
+    const [ver, size, ecLen, b1n, b1d, b2n, b2d, aligns] = spec;
+    const totalData = b1n * b1d + b2n * b2d;
+
+    const bits = [];
+    const pushBits = (val, n) => { for (let i = n - 1; i >= 0; i--) bits.push((val >> i) & 1); };
+    pushBits(0b0100, 4);
+    pushBits(bytes.length, ver < 10 ? 8 : 16);
+    for (const b of bytes) pushBits(b, 8);
+    pushBits(0, Math.min(4, totalData * 8 - bits.length));
+    while (bits.length % 8) bits.push(0);
+    const codewords = [];
+    for (let i = 0; i < bits.length; i += 8) {
+      let byte = 0;
+      for (let j = 0; j < 8; j++) byte = (byte << 1) | bits[i + j];
+      codewords.push(byte);
+    }
+    for (let i = 0; codewords.length < totalData; i++) codewords.push(i % 2 === 0 ? 0xec : 0x11);
+
+    const blocks = [], ecs = [];
+    let pos = 0;
+    for (let i = 0; i < b1n; i++) { const blk = codewords.slice(pos, pos + b1d); pos += b1d; blocks.push(blk); ecs.push(rsEncode(blk, ecLen)); }
+    for (let i = 0; i < b2n; i++) { const blk = codewords.slice(pos, pos + b2d); pos += b2d; blocks.push(blk); ecs.push(rsEncode(blk, ecLen)); }
+    const finalBytes = [];
+    const maxD = Math.max(b1d, b2d);
+    for (let i = 0; i < maxD; i++) for (const b of blocks) if (i < b.length) finalBytes.push(b[i]);
+    for (let i = 0; i < ecLen; i++) for (const e of ecs) finalBytes.push(e[i]);
+
+    const mat = Array.from({ length: size }, () => new Uint8Array(size));
+    const fn  = Array.from({ length: size }, () => new Uint8Array(size));
+    const setFn = (r, c, v) => {
+      if (r >= 0 && r < size && c >= 0 && c < size) { mat[r][c] = v ? 1 : 0; fn[r][c] = 1; }
+    };
+
+    const drawFinder = (r0, c0) => {
+      for (let dr = -1; dr <= 7; dr++) {
+        for (let dc = -1; dc <= 7; dc++) {
+          const inSq = dr >= 0 && dr <= 6 && dc >= 0 && dc <= 6;
+          const dark = inSq && (dr === 0 || dr === 6 || dc === 0 || dc === 6 || (dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4));
+          setFn(r0 + dr, c0 + dc, dark);
+        }
+      }
+    };
+    drawFinder(0, 0);
+    drawFinder(0, size - 7);
+    drawFinder(size - 7, 0);
+
+    for (let i = 8; i < size - 8; i++) { setFn(6, i, i % 2 === 0); setFn(i, 6, i % 2 === 0); }
+    for (const ar of aligns) {
+      for (const ac of aligns) {
+        if ((ar === 6 && ac === 6) || (ar === 6 && ac === size - 7) || (ar === size - 7 && ac === 6)) continue;
+        for (let dr = -2; dr <= 2; dr++) for (let dc = -2; dc <= 2; dc++) setFn(ar + dr, ac + dc, Math.max(Math.abs(dr), Math.abs(dc)) !== 1);
+      }
+    }
+    for (let i = 0; i < 9; i++) { setFn(8, i, 0); setFn(i, 8, 0); }
+    for (let i = 0; i < 8; i++) { setFn(8, size - 1 - i, 0); setFn(size - 1 - i, 8, 0); }
+    setFn(size - 8, 8, 1);
+
+    if (ver >= 7) {
+      const vb = versionBits(ver);
+      for (let i = 0; i < 18; i++) {
+        const bit = (vb >> i) & 1, a = Math.floor(i / 3), b = size - 11 + (i % 3);
+        setFn(a, b, bit); setFn(b, a, bit);
+      }
+    }
+
+    const dataBits = [];
+    for (const byte of finalBytes) for (let i = 7; i >= 0; i--) dataBits.push((byte >> i) & 1);
+    let bi = 0, up = true;
+    for (let col = size - 1; col > 0; col -= 2) {
+      if (col === 6) col--;
+      for (let step = 0; step < size; step++) {
+        const r = up ? size - 1 - step : step;
+        for (let dc = 0; dc < 2; dc++) {
+          const c = col - dc;
+          if (!fn[r][c]) mat[r][c] = bi < dataBits.length ? dataBits[bi++] : 0;
+        }
+      }
+      up = !up;
+    }
+
+    const maskFns = [
+      (r, c) => (r + c) % 2 === 0,
+      (r)    => r % 2 === 0,
+      (_, c) => c % 3 === 0,
+      (r, c) => (r + c) % 3 === 0,
+      (r, c) => (Math.floor(r / 2) + Math.floor(c / 3)) % 2 === 0,
+      (r, c) => ((r * c) % 2 + (r * c) % 3) === 0,
+      (r, c) => (((r * c) % 2 + (r * c) % 3) % 2) === 0,
+      (r, c) => (((r + c) % 2 + (r * c) % 3) % 2) === 0
+    ];
+
+    let bestMat = null, bestPen = 1e9;
+    for (let m = 0; m < 8; m++) {
+      const cand = mat.map(row => row.slice());
+      const mf = maskFns[m];
+      for (let r = 0; r < size; r++) for (let c = 0; c < size; c++) if (!fn[r][c] && mf(r, c)) cand[r][c] ^= 1;
+      const fb = formatBits(m);
+      for (let i = 0; i < 6; i++) cand[8][i] = (fb >> (14 - i)) & 1;
+      cand[8][7] = (fb >> 8) & 1; cand[8][8] = (fb >> 7) & 1; cand[7][8] = (fb >> 6) & 1;
+      for (let i = 0; i < 6; i++) cand[5 - i][8] = (fb >> (5 - i)) & 1;
+      for (let i = 0; i < 7; i++) cand[size - 1 - i][8] = (fb >> (14 - i)) & 1;
+      for (let i = 0; i < 8; i++) cand[8][size - 8 + i] = (fb >> (7 - i)) & 1;
+
+      let pen = 0, dark = 0;
+      for (let r = 0; r < size; r++) {
+        let runR = 1, runC = 1;
+        for (let c = 0; c < size; c++) {
+          if (cand[r][c]) dark++;
+          if (c > 0) {
+            if (cand[r][c] === cand[r][c - 1]) { runR++; if (runR === 5) pen += 3; else if (runR > 5) pen++; } else runR = 1;
+            if (cand[c][r] === cand[c - 1][r]) { runC++; if (runC === 5) pen += 3; else if (runC > 5) pen++; } else runC = 1;
+          }
+          if (r > 0 && c > 0 && cand[r][c] === cand[r - 1][c] && cand[r][c] === cand[r][c - 1] && cand[r][c] === cand[r - 1][c - 1]) pen += 3;
+        }
+      }
+      pen += Math.floor(Math.abs((dark * 100) / (size * size) - 50) / 5) * 10;
+      if (pen < bestPen) { bestPen = pen; bestMat = cand; }
+    }
+    return { ver, size, modules: bestMat };
+  }
+
+  return { encode };
+})();
+
+// ---- Nuvola di punti 3D dell'albero ----
+// kind: 0 aghi, 1 lucine, 2 palline, 3 regali, 4 scintillii, 5 festone, 6 neve rami, 7 tronco
+const KEYS = ["px", "py", "pz", "nx", "ny", "nz", "r", "g", "b", "t0", "kind", "cx", "cy", "cz", "ph"];
+const A = Object.fromEntries(KEYS.map(k => [k, []]));
+function add(p, n, c, t0, kind = 0, ctr = null, ph = 0) {
+  const m = norm3(n), cc = ctr || p;
+  const v = [p[0], p[1], p[2], m[0], m[1], m[2], c[0], c[1], c[2], t0, kind, cc[0], cc[1], cc[2], ph];
+  for (let i = 0; i < KEYS.length; i++) A[KEYS[i]].push(v[i]);
+}
+
+function buildTree3D() {
+  const R = rng(1225), tips = [];
+
+  // 1. Chioma ricca a 26 palchi
+  for (let i = 0; i < 26; i++) {
+    const u = i / 25;
+    const y = Y0 + 0.02 + (Y1 - 0.055 - Y0) * u;
+    const rad = envelope(y);
+    const nb = Math.floor(8 + 11 * (1 - u));
+    for (let b = 0; b < nb; b++) {
+      const a = TAU * b / nb + i * 0.618 * TAU + R.gauss() * 0.13;
+      const L = rad * R.uni(0.84, 1.07);
+      const n = Math.floor(65 + 1500 * L);
+      const dx = Math.cos(a), dz = Math.sin(a);
+      for (let k = 0; k < n; k++) {
+        const s = R() ** 0.64, sl = s * L, sp = (0.011 + 0.046 * s) * R.gauss();
+        const droop = 0.08 * sl - 0.44 * sl * sl;
+        const p = [dx * sl - dz * sp, y + droop + 0.007 * R.gauss(), dz * sl + dx * sp];
+        const nv = norm3([dx * 0.78 + 0.30 * R.gauss(), 0.56 + 0.34 * R.gauss(), dz * 0.78 + 0.30 * R.gauss()]);
+        const tone = (0.28 + 0.72 * s ** 1.2) * R.uni(0.76, 1.14);
+        const t0 = T_GROW[0] + (T_GROW[1] - T_GROW[0]) * u + 0.38 * s;
+        if (s > 0.50 && nv[1] > 0.62 && R() < 0.090 * s) {
+          add(p, [dx * 0.25, 0.96, dz * 0.25], [0.88, 0.94, 1.0], t0, 6, null, R());
+        } else {
+          add(p, nv, [tone, tone, tone], t0, R() < 0.015 ? 4 : 0, null, R());
+        }
+      }
+      const lt = 0.94 * L;
+      tips.push([dx * lt, y + 0.08 * lt - 0.44 * lt * lt, dz * lt, u]);
+    }
+  }
+
+  // 2. Cono interno scuro
+  for (let k = 0; k < 11000; k++) {
+    const y = Y0 + (Y1 - 0.06 - Y0) * R(), phi = R() * TAU, r = 0.60 * envelope(y);
+    add([Math.cos(phi) * r, y, Math.sin(phi) * r], [Math.cos(phi), 0.25, Math.sin(phi)],
+        [0.26, 0.26, 0.26], T_GROW[0] + (T_GROW[1] - T_GROW[0]) * (y - Y0) / (Y1 - Y0), 0);
+  }
+
+  // 3. Tronco (con disco inferiore chiuso per la rotazione completa da sotto!)
+  for (let i = 0; i < 38; i++) {
+    for (let j = 0; j < 36; j++) {
+      const h = GROUND + (Y0 + 0.11 - GROUND) * i / 37, a = TAU * j / 36;
+      const bark = 0.72 + 0.28 * Math.sin(h * 95 + a * 4);
+      add([0.044 * Math.cos(a), h, 0.044 * Math.sin(a)], [Math.cos(a), 0, Math.sin(a)],
+          BROWN.map(v => v * bark), T_BASE[1] + 0.25 * (h - GROUND) / 0.21, 7);
+    }
+  }
+  for (let k = 0; k < 240; k++) {
+    const rr = 0.044 * Math.sqrt(R()), a = R() * TAU;
+    add([rr * Math.cos(a), GROUND, rr * Math.sin(a)], [0, -1, 0], BROWN.map(v => v * 0.8), T_BASE[1], 7);
+  }
+
+  // 4. Doppio festone a spirale luminoso (colore personalizzabile)
+  for (let strand = 0; strand < 2; strand++) {
+    const phOff = strand * 0.5, boost = strand === 0 ? 1.0 : 1.14;
+    for (let rep = 0; rep < 3; rep++) {
+      for (let k = 0; k < 2000; k++) {
+        const u = k / 1999;
+        const yg = Y0 + 0.055 + (Y1 - Y0 - 0.15) * u;
+        const ag = TAU * 3.8 * u + 0.7 + strand * Math.PI;
+        const rg = envelope(yg) + 0.018;
+        const sag = -0.045 * Math.abs(Math.sin(ag * 2.5));
+        add([Math.cos(ag) * rg + 0.005 * R.gauss(), yg + sag + 0.005 * R.gauss(), Math.sin(ag) * rg + 0.005 * R.gauss()],
+            [Math.cos(ag) + 0.4 * R.gauss(), 0.35 + 0.4 * R.gauss(), Math.sin(ag) + 0.4 * R.gauss()],
+            [boost, boost, boost], T_GARLAND[0] + u * (T_GARLAND[1] - T_GARLAND[0]), 5, null, (u * 8 + phOff + R() * 0.2) % 1);
+      }
+    }
+  }
+
+  // 5. Palline 3D lucide (48) e lucine (210)
+  const order = tips.map((_, i) => i);
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = Math.floor(R() * (i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  const bulb = fibSphere(96);
+  const ballCols = [RED, RED, GOLD, RED, SILVER, BLUE, GOLD];
+  for (let j = 0; j < 48 && j < order.length; j++) {
+    const tp = tips[order[j]], c = [tp[0], tp[1] - 0.026, tp[2]];
+    const col = ballCols[j % ballCols.length], t0 = T_BALLS[0] + R() * (T_BALLS[1] - T_BALLS[0]);
+    for (const s of bulb) add([c[0] + s[0] * 0.032, c[1] + s[1] * 0.032, c[2] + s[2] * 0.032], s, col, t0, 2, c, j / 48);
+  }
+  for (let j = 48; j < 258 && j < order.length; j++) {
+    const tp = tips[order[j]], ph = R(), t0 = T_LIGHTS[0] + R() * (T_LIGHTS[1] - T_LIGHTS[0]);
+    const pick = R();
+    const col = pick < 0.72 ? WARM : pick < 0.84 ? RED : pick < 0.93 ? [0.62, 0.86, 1.0] : [1.0, 0.96, 0.78];
+    for (let k = 0; k < 2; k++) {
+      add([tp[0] + 0.004 * R.gauss(), tp[1] + 0.004 * R.gauss(), tp[2] + 0.004 * R.gauss()],
+          [0, 0, 1], col, t0, 1, null, ph);
+    }
+  }
+
+  // 6. Regali 3D disposti naturalmente intorno alla base dell'albero (come versione precedente!)
+  const gifts = [
+    [0.25, 0.42, 0.13, 0.10, 0.12, 0.35, RED,   GOLD],
+    [1.30, 0.41, 0.10, 0.13, 0.10, 0.95, GOLD,  RED],
+    [2.35, 0.43, 0.14, 0.09, 0.12, 0.20, BLUE,  SILVER],
+    [3.40, 0.40, 0.11, 0.11, 0.11, 1.25, WHITE, RED],
+    [4.45, 0.42, 0.13, 0.095, 0.115, 0.55, [0.14, 0.62, 0.34], GOLD],
+    [5.48, 0.41, 0.11, 0.12, 0.105, 0.80, PLUM,  CREAM]
+  ];
+  const bowPts = fibSphere(52);
+  gifts.forEach(([ang, dist, w, hh, dd, rot, body, rib], g) => {
+    const ox = Math.cos(ang) * dist, oz = Math.sin(ang) * dist;
+    const areas = [hh * dd, hh * dd, w * dd, w * dd, w * hh, w * hh];
+    const tot = areas.reduce((x, y) => x + y);
+    const NL = [[-1, 0, 0], [1, 0, 0], [0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1]];
+    const cr = Math.cos(rot), sr = Math.sin(rot);
+    const t0 = T_GIFTS[0] + g * (T_GIFTS[1] - T_GIFTS[0]) / gifts.length;
+    const put = (l, nl, col, isRib) => add(
+      [l[0] * cr - l[2] * sr + ox, l[1] + GROUND + 0.012, l[0] * sr + l[2] * cr + oz],
+      [nl[0] * cr - nl[2] * sr, nl[1], nl[0] * sr + nl[2] * cr],
+      col, t0, 3, [ox, GROUND + 0.012, oz], isRib ? 1 : 0
+    );
+    for (let k = 0; k < 1450; k++) {
+      let f = 0, x = R() * tot;
+      while (x > areas[f]) x -= areas[f++];
+      const l = [(R() - 0.5) * w, R() * hh, (R() - 0.5) * dd];
+      if (f === 0) l[0] = -w / 2; if (f === 1) l[0] = w / 2;
+      if (f === 2) l[1] = 0;      if (f === 3) l[1] = hh;
+      if (f === 4) l[2] = -dd / 2; if (f === 5) l[2] = dd / 2;
+      const isRib = Math.abs(l[0]) < 0.014 || Math.abs(l[2]) < 0.014;
+      put(l, NL[f], isRib ? rib : body, isRib);
+    }
+    for (const s of bowPts) put([s[0] * 0.028, hh + 0.013 + s[1] * 0.015, s[2] * 0.022], s, rib, true);
+  });
+
+  // 7. Stella a 5 punte (proporzione aurea)
+  const star = [];
+  const innerR = 0.382;
+  const p1x = innerR * Math.cos(TAU / 10), p1y = innerR * Math.sin(TAU / 10);
+  const sdx = p1x - 1, sdy = p1y;
+  for (let gy = -24; gy <= 24; gy++) {
+    for (let gx = -24; gx <= 24; gx++) {
+      const x = gx / 24, y = gy / 24, rad = Math.hypot(x, y);
+      let phi = ((Math.atan2(y, x) - Math.PI / 2) % (TAU / 5) + TAU / 5) % (TAU / 5);
+      if (phi > TAU / 10) phi = TAU / 5 - phi;
+      const edge = sdy / (Math.cos(phi) * sdy - Math.sin(phi) * sdx);
+      if (rad <= edge) star.push([x * 0.058, y * 0.058, rad / Math.max(0.01, edge)]);
+    }
+  }
+
+  // 8. Modelli 3D separati per la Slitta di Babbo Natale e per la Renna (cosi' il treno di 5 renne + Rudolph curva lungo la traiettoria 3D!)
+  // Ogni punto: [lx, ly, lz, r, g, b, kindS, ph]
+  const sleighPts = [];
+  const addSl = (x, y, z, col, kind, ph = 0) => sleighPts.push([x, y, z, col[0], col[1], col[2], kind, ph]);
+  // Slitta rossa scolpita (centrata attorno a x=0)
+  for (let i = 0; i < 250; i++) {
+    const u = R(), v = R(), side = (R() - 0.5) * 0.048;
+    const sx = -0.075 + u * 0.145;
+    const wallH = u < 0.25 ? 0.050 : u > 0.80 ? 0.036 + (u - 0.80) * 0.13 : 0.034;
+    addSl(sx, v * wallH, side, RED, 0, R());
+  }
+  // Pattini dorati curvi
+  for (let i = 0; i < 96; i++) {
+    const u = i / 95, sx = -0.085 + u * 0.175;
+    const curl = u > 0.83 ? ((u - 0.83) / 0.17) ** 2 * 0.030 : 0;
+    addSl(sx, -0.014 + curl, -0.020, GOLD, 1, u);
+    addSl(sx, -0.014 + curl,  0.020, GOLD, 1, u);
+  }
+  // Sacco di regali dietro Babbo Natale
+  for (const s of fibSphere(72)) addSl(-0.048 + s[0] * 0.031, 0.046 + s[1] * 0.032, s[2] * 0.027, [0.88, 0.62, 0.22], 4, R());
+  // Babbo Natale (busto rosso, viso/barba luminosi, cappello rosso + pom-pom)
+  for (const s of fibSphere(64)) addSl(0.005 + s[0] * 0.023, 0.044 + s[1] * 0.024, s[2] * 0.020, RED, 2, R());
+  for (const s of fibSphere(48)) addSl(0.012 + s[0] * 0.016, 0.070 + s[1] * 0.016, s[2] * 0.014, WHITE, 3, R());
+  for (let i = 0; i < 26; i++) {
+    const u = i / 25;
+    addSl(0.010 - u * 0.025, 0.082 + Math.sin(u * Math.PI * 0.7) * 0.018, (R() - 0.5) * 0.010, RED, 2, u);
+  }
+  addSl(-0.016, 0.086, 0, WHITE, 3, 1);
+
+  // Modello 3D riutilizzabile della singola renna (con opzione Rudolph per il leader in testa!)
+  function makeDeerPts(isRudolph) {
+    const out = [];
+    const addD = (x, y, z, col, kind, ph = 0) => out.push([x, y, z, col[0], col[1], col[2], kind, ph]);
+    const deerCol = isRudolph ? [0.96, 0.72, 0.38] : [0.88, 0.63, 0.33];
+    const scale = isRudolph ? 1.08 : 0.96;
+    for (const s of fibSphere(68)) addD(s[0] * 0.036 * scale, 0.028 + s[1] * 0.015 * scale, s[2] * 0.013 * scale, deerCol, 6, 0);
+    for (const s of fibSphere(36)) addD(0.034 * scale + s[0] * 0.014 * scale, 0.048 * scale + s[1] * 0.014 * scale, s[2] * 0.011 * scale, deerCol, 6, 0);
+    // Corna ramificate dorate
+    for (let k = 0; k < 16; k++) {
+      const u = k / 15;
+      addD(0.030 * scale - u * 0.010, 0.060 * scale + u * 0.025 * scale, (k % 2 ? 0.010 : -0.010), [1.0, 0.90, 0.66], 7, u);
+      if (k > 7) addD(0.033 * scale + (u - 0.5) * 0.015, 0.068 * scale + (u - 0.5) * 0.019, 0, [1.0, 0.90, 0.66], 7, u);
+    }
+    // 4 zampe al galoppo
+    for (let leg = 0; leg < 4; leg++) {
+      const isFront = leg < 2;
+      const lx0 = (isFront ? 0.020 : -0.022) * scale;
+      for (let k = 1; k <= 8; k++) {
+        const u = k / 8;
+        addD(lx0, 0.018 - u * 0.030 * scale, (leg % 2 ? 0.007 : -0.007), deerCol, isFront ? 9 : 10, u);
+      }
+    }
+    // Collare dorato
+    for (let k = 0; k < 10; k++) {
+      const a = (TAU * k) / 10;
+      addD(0.024 * scale, 0.036 + Math.cos(a) * 0.010, Math.sin(a) * 0.010, GOLD, 1, 0.5);
+    }
+    // Naso ROSSO LUMINOSO di Rudolph (piu' punti + alone gestito in drawSanta3D!)
+    if (isRudolph) {
+      addD(0.050 * scale, 0.050 * scale, 0, RED, 8, 1);
+      addD(0.054 * scale, 0.050 * scale, 0, RED, 8, 1);
+      addD(0.052 * scale, 0.052 * scale, 0, RED, 8, 1);
+    }
+    return out;
+  }
+  const deerNormal = makeDeerPts(false);
+  const deerRudolph = makeDeerPts(true);
+
+  // Ordina la nuvola dell'albero per t0
+  const N = A.t0.length;
+  const idx = Array.from({ length: N }, (_, i) => i).sort((a, b) => A.t0[a] - A.t0[b]);
+  const Q = { N };
+  for (const k of KEYS) {
+    const src = A[k], dst = new Float32Array(N);
+    for (let i = 0; i < N; i++) dst[i] = src[idx[i]];
+    Q[k] = dst;
+  }
+  return { Q, star, sleighPts, deerNormal, deerRudolph };
+}
+
+// ---- Stato dinamico viewport & QR ----
+let COLS = 160, ROWS = 96, NCELL = 0;
+let SCALE_Y = 62, SCALE_X = 62 * CH / CW, ROW_C = 64;
+let STAR_ROW = 28, BASE_ROW = 84;
+let chars, cols, zbuf, lightGrid;
+let FLAKES = [], SKY_STARS = [], SIGN = null, BG_HORIZON = null;
+let scene, sctx, img, glow, gctx;
+let curQR = null, qrBasePts = [];
+
+function projY(y, tilt = BASE_TILT) {
+  const ct = Math.cos(tilt), st = Math.sin(tilt);
+  const dy = y - PIVOT_Y;
+  const yc = dy * ct, zc = -dy * st;
+  return yc * (D_CAM / (D_CAM - zc));
+}
+
+function wrapAngle(rad) {
+  return ((rad + Math.PI) % TAU + TAU) % TAU - Math.PI;
+}
+
+// ---- Costruzione insegna "Buon Natale" continua in corsivo elegante a lucine fisse ----
+function buildCursiveSign(colsN, rowsN) {
+  const isWide = colsN * CW > rowsN * CH;
+  const maxWCols = Math.min(isWide ? colsN * 0.74 : colsN * 0.92, 184);
+  const availH = Math.max(12, STAR_ROW - 5);
+  const bandH = Math.max(115, Math.min(200, availH * CH * 0.90));
+  const targetW = Math.min(maxWCols * CW, bandH * 6.0);
+
+  // Corsivo leggero/arioso (Segoe Script / Snell Roundhand / Apple Chancery) con spaziatura ampia
+  // e senza ingrossamento: ogni occhiello (B, u, o, n, N, a, t, a, l, e) resta nitido e ben aperto!
+  const off = document.createElement("canvas");
+  const pad = 26;
+  const g0 = off.getContext("2d");
+  const face = (px) => `italic 400 ${px}px "Segoe Script", "Snell Roundhand", "Apple Chancery", "Lucida Handwriting", cursive`;
+
+  let px = Math.round(bandH * 0.86);
+  const text = "Buon Natale";
+  while (px > 26) {
+    g0.font = face(px);
+    if ("letterSpacing" in g0) g0.letterSpacing = Math.round(px * 0.06) + "px";
+    const m = g0.measureText(text);
+    const h = (m.actualBoundingBoxAscent || px * 0.75) + (m.actualBoundingBoxDescent || px * 0.25);
+    if (m.width <= targetW * 0.96 && h <= bandH * 0.84) break;
+    px -= 2;
+  }
+  g0.font = face(px);
+  if ("letterSpacing" in g0) g0.letterSpacing = Math.round(px * 0.06) + "px";
+  const m = g0.measureText(text);
+  const asc = m.actualBoundingBoxAscent || px * 0.75;
+  const desc = m.actualBoundingBoxDescent || px * 0.25;
+  const ws = Math.ceil(m.width + pad * 2);
+  const hs = Math.ceil(asc + desc + pad * 2);
+  off.width = ws; off.height = hs;
+
+  const g = off.getContext("2d");
+  g.font = face(px);
+  if ("letterSpacing" in g) g.letterSpacing = Math.round(px * 0.06) + "px";
+  g.textAlign = "center";
+  g.textBaseline = "alphabetic";
+  g.fillStyle = "#fff";
+  if (!isWide) {
+    // Su smartphone verticale un filo di rinforzo mantiene i tratti corsivi nitidi anche in piccolo
+    g.lineJoin = "round"; g.lineCap = "round";
+    g.lineWidth = Math.max(1.2, px * 0.022);
+    g.strokeStyle = "#fff";
+    g.strokeText(text, ws / 2, pad + asc);
+  }
+  g.fillText(text, ws / 2, pad + asc);
+
+  const d = g.getImageData(0, 0, ws, hs).data;
+
+  // Mappa il corsivo su un unico arco leggero sopra la stella
+  const signWCols = Math.min(maxWCols, ws / CW);
+  const signHRows = Math.min(availH * 0.92, (hs / CH) * (isWide ? 1.0 : 1.24));
+  const startC = (colsN - signWCols) * 0.5;
+  const topR = Math.max(2.0, (STAR_ROW - 4 - signHRows) * 0.48);
+  const archDropR = Math.min(2.4, signHRows * 0.14);
+
+  const cells = [];
+  const bulbs = [];
+  const R = rng(2512);
+  const bulbCellMap = new Set();
+
+  const rMin = Math.max(1, Math.floor(topR - 1));
+  const rMax = Math.min(rowsN - 4, Math.ceil(topR + signHRows + archDropR + 1));
+  const cMin = Math.max(1, Math.floor(startC - 1));
+  const cMax = Math.min(colsN - 2, Math.ceil(startC + signWCols + 1));
+
+  for (let r = rMin; r <= rMax; r++) {
+    for (let c = cMin; c <= cMax; c++) {
+      let sum = 0, uSum = 0, hits = 0;
+      for (let sy = 0; sy < 4; sy++) {
+        for (let sx = 0; sx < 3; sx++) {
+          const fc = c + (sx + 0.5) / 3;
+          const fr = r + (sy + 0.5) / 4;
+          const u = (fc - startC) / signWCols;
+          if (u < 0 || u > 1) continue;
+          const arch = archDropR * ((u * 2 - 1) ** 2);
+          const v = (fr - (topR + arch)) / signHRows;
+          if (v < 0 || v > 1) continue;
+          const ix = Math.min(ws - 1, Math.max(0, Math.floor(u * ws)));
+          const iy = Math.min(hs - 1, Math.max(0, Math.floor(v * hs)));
+          const al = d[(iy * ws + ix) * 4 + 3] / 255;
+          sum += al;
+          if (al > 0.15) { uSum += u; hits++; }
+        }
+      }
+      const cov = sum / 12;
+      if (cov >= 0.20) {
+        const cell = r * colsN + c;
+        const u = hits ? uSum / hits : (c - startC) / signWCols;
+        cells.push({ c, r, cell, cov, u });
+      }
+    }
+  }
+
+  // Posiziona lucine fisse ben spaziate lungo i tratti del corsivo
+  const sorted = cells.slice().sort((a, b) => a.u - b.u || a.r - b.r);
+  const minDist = isWide ? 2.1 : 1.75;
+  let bIdx = 0;
+  for (const pt of sorted) {
+    if (pt.cov < 0.36) continue;
+    let tooClose = false;
+    for (let k = bulbs.length - 1; k >= Math.max(0, bulbs.length - 28); k--) {
+      const ob = bulbs[k];
+      if (Math.hypot((pt.c - ob.c) * 0.72, pt.r - ob.r) < minDist) { tooClose = true; break; }
+    }
+    if (tooClose) continue;
+    const pick = R();
+    const tint = pick < 0.56 ? [1.00, 0.84, 0.36]
+               : pick < 0.80 ? [1.00, 0.96, 0.76]
+               : pick < 0.92 ? [1.00, 0.64, 0.26]
+               : [0.98, 0.99, 1.00];
+    bulbs.push({ c: pt.c, r: pt.r, cell: pt.cell, u: pt.u, circuit: bIdx % 4, ph: R() * TAU, tint });
+    bulbCellMap.add(pt.cell);
+    bIdx++;
+  }
+
+  return { cells, bulbs, bulbCellMap, startC, signWCols };
+}
+
+// ---- Sfondo di prima (montagne, pini lontani e luna crescente 3D) adattato allo stile luminoso dell'albero ----
+function buildAtmosphericBg(colsN, rowsN, horizonRow) {
+  const n = colsN * rowsN;
+  const ch = new Uint8Array(n);
+  const col = new Float32Array(n * 3);
+  const R = rng(404);
+
+  // 1. Catena alpina morbida e volumetrica in stile punto-nuvola (niente zig-zag 2D duri!)
+  const ridge1 = new Float32Array(colsN);
+  const ridge2 = new Float32Array(colsN);
+  const peakH1 = Math.max(5.5, rowsN * 0.095);
+  const peakH2 = Math.max(3.4, rowsN * 0.056);
+  for (let c = 0; c < colsN; c++) {
+    const x = c / colsN;
+    ridge1[c] = horizonRow - (peakH1 * 0.45 + peakH1 * 0.42 * Math.sin(x * 9.8 + 0.7) + peakH1 * 0.22 * Math.sin(x * 20.5 + 2.1) + peakH1 * 0.12 * Math.cos(x * 35.0));
+    ridge2[c] = horizonRow - (peakH2 * 0.48 + peakH2 * 0.38 * Math.sin(x * 14.2 + 2.6) + peakH2 * 0.20 * Math.cos(x * 28.0 + 0.5));
+  }
+
+  for (let c = 1; c < colsN - 1; c++) {
+    const rTop1 = ridge1[c];
+    const slope1 = ridge1[Math.min(colsN - 1, c + 1)] - ridge1[Math.max(0, c - 1)];
+    const lit1 = Math.max(0.45, Math.min(1.25, 0.88 - slope1 * 0.55));
+    for (let r = Math.max(3, Math.floor(rTop1)); r <= horizonRow; r++) {
+      const d = r - rTop1;
+      const i = r * colsN + c;
+      const botFade = Math.min(1, (horizonRow - r + 1) / 3.5);
+      const depthFade = Math.exp(-d * 0.24) * botFade;
+      const lum = (0.12 + 0.26 * depthFade) * lit1 * botFade;
+      const shadeIdx = Math.min(6, Math.max(1, Math.floor((depthFade * 4.5 + R() * 1.4) * lit1)));
+      ch[i] = RAMP.charCodeAt(shadeIdx);
+      col[i * 3] = 0.42 * lum; col[i * 3 + 1] = 0.56 * lum; col[i * 3 + 2] = 0.92 * lum;
+    }
+
+    const rTop2 = ridge2[c];
+    const slope2 = ridge2[Math.min(colsN - 1, c + 1)] - ridge2[Math.max(0, c - 1)];
+    const lit2 = Math.max(0.45, Math.min(1.18, 0.82 - slope2 * 0.45));
+    for (let r = Math.max(3, Math.floor(rTop2)); r <= horizonRow; r++) {
+      const d = r - rTop2;
+      const i = r * colsN + c;
+      const botFade = Math.min(1, (horizonRow - r + 1) / 3.0);
+      const depthFade = Math.exp(-d * 0.32) * botFade;
+      const lum = (0.09 + 0.18 * depthFade) * lit2 * botFade;
+      const shadeIdx = Math.min(5, Math.max(1, Math.floor(depthFade * 3.8 + R() * 1.2)));
+      ch[i] = RAMP.charCodeAt(shadeIdx);
+      col[i * 3] = 0.28 * lum; col[i * 3 + 1] = 0.50 * lum; col[i * 3 + 2] = 0.72 * lum;
+    }
+  }
+
+  // 2. Boschetto di abeti lontani puntinati nello stesso stile punto-nuvola dell'albero!
+  const centerGap = Math.max(26, Math.round(SCALE_X * 0.50));
+  const midC = Math.floor(colsN / 2);
+  for (let pc = 4; pc < colsN - 4; pc += 4 + Math.floor(R() * 4)) {
+    if (Math.abs(pc - midC) < centerGap) continue;
+    const h = 3.2 + R() * 3.4;
+    for (let k = 0; k < Math.ceil(h); k++) {
+      const u = k / Math.max(1, h);
+      const r = horizonRow - Math.floor(h - 1 - k);
+      const half = Math.floor(u * h * 0.52);
+      for (let dc = -half; dc <= half; dc++) {
+        const c = pc + dc;
+        if (c < 1 || c >= colsN - 1 || r < 2 || r >= rowsN) continue;
+        if (R() < 0.16) continue; // texture organica aghi
+        const i = r * colsN + c;
+        const lit = dc <= 0 ? 1.15 : 0.72;
+        const shadeIdx = Math.min(7, Math.max(2, Math.floor((2.5 + (1 - Math.abs(dc) / Math.max(1, half + 1)) * 3.5) * lit)));
+        ch[i] = RAMP.charCodeAt(shadeIdx);
+        col[i * 3] = 0.08 * lit; col[i * 3 + 1] = 0.24 * lit; col[i * 3 + 2] = 0.26 * lit;
+      }
+    }
+  }
+
+  // 3. Villaggio alpino natalizio con casette, campanile, finestre illuminate e fumo dai camini (stile morbido coerente!)
+  const villageLights = []; // [c, r, phase, kind] (0 finestra calda, 1 lampione, 2 camino)
+  const houses = [];
+  const leftMax = Math.floor(colsN * 0.33);
+  const rightMin = Math.ceil(colsN * 0.67);
+  // Posiziona casette e 1 campanile sul lato sinistro e sul lato destro lungo le pendici
+  const placeSide = (cStart, cEnd, putSpireAt) => {
+    let cursor = cStart;
+    let idxH = 0;
+    while (cursor < cEnd - 6) {
+      const isSpire = idxH === putSpireAt;
+      const w = isSpire ? 5 : (5 + Math.floor(R() * 4)); // 5..8 colonne
+      const h = isSpire ? 5 : (2 + Math.floor(R() * 2)); // 2..3 righe corpo
+      const roofH = isSpire ? 3 : 2;
+      const baseR = horizonRow - Math.floor(R() * 2);
+      houses.push({ c: cursor, baseR, w, h, roofH, isSpire, hasSmoke: !isSpire && R() < 0.55 });
+      cursor += w + 2 + Math.floor(R() * 4);
+      idxH++;
+    }
+  };
+  placeSide(4, leftMax, 1);
+  placeSide(rightMin, colsN - 5, 2);
+
+  for (const hs of houses) {
+    // Corpo della casetta (morbido blu-ardesia notturno in stile volumetrico)
+    for (let dy = 0; dy < hs.h; dy++) {
+      const r = hs.baseR - dy;
+      for (let dx = 0; dx < hs.w; dx++) {
+        const c = hs.c + dx;
+        if (c < 1 || c >= colsN - 1 || r < 2 || r >= rowsN - 2) continue;
+        const i = r * colsN + c;
+        ch[i] = ((dx + dy) % 2 === 0) ? 58 : 44; // : , parete in ombra morbida
+        col[i * 3] = 0.08; col[i * 3 + 1] = 0.11; col[i * 3 + 2] = 0.18;
+      }
+    }
+    // Tetto innevato soffuso (leggermente piu' chiaro per staccare bene le casette illuminate)
+    for (let dy = 0; dy < hs.roofH; dy++) {
+      const r = hs.baseR - hs.h - dy;
+      const inset = hs.isSpire ? Math.floor((dy / Math.max(1, hs.roofH)) * (hs.w * 0.45)) : dy;
+      for (let dx = inset - 1; dx <= hs.w - inset; dx++) {
+        const c = hs.c + dx;
+        if (c < 1 || c >= colsN - 1 || r < 2 || r >= rowsN - 2) continue;
+        const i = r * colsN + c;
+        const top = dy === hs.roofH - 1;
+        ch[i] = top ? 61 : 45; // = -
+        const lum = top ? 0.46 : 0.28;
+        col[i * 3] = 0.62 * lum; col[i * 3 + 1] = 0.74 * lum; col[i * 3 + 2] = 0.96 * lum;
+      }
+    }
+    // Finestre accese (calde e accoglienti!)
+    if (hs.isSpire) {
+      const mc = hs.c + Math.floor(hs.w / 2);
+      villageLights.push([mc, hs.baseR - hs.h + 1, R() * TAU, 0]);
+      villageLights.push([mc, hs.baseR - 1, R() * TAU, 0]);
+      // Piccola croce / punta luminosa del campanile
+      const topR = hs.baseR - hs.h - hs.roofH;
+      if (topR >= 2) villageLights.push([mc, topR, R() * TAU, 1]);
+    } else {
+      for (let dx = 1; dx < hs.w - 1; dx += 2) {
+        if (R() < 0.85) villageLights.push([hs.c + dx, hs.baseR - Math.floor(hs.h / 2), R() * TAU, 0]);
+        if (hs.h >= 3 && R() < 0.55) villageLights.push([hs.c + dx, hs.baseR - 2, R() * TAU, 0]);
+      }
+      // Camino con leggero fumo animato
+      if (hs.hasSmoke) {
+        villageLights.push([hs.c + hs.w - 2, hs.baseR - hs.h - hs.roofH, R() * TAU, 2]);
+      }
+      // Lampione caldo vicino alla casetta
+      if (R() < 0.5 && hs.c - 1 > 2) {
+        villageLights.push([hs.c - 1, hs.baseR, R() * TAU, 1]);
+      }
+    }
+  }
+
+  // 4. Luna crescente scolpita, elegante e luminosa (forma a falce affilata e pulita con luce chiara!)
+  const mc = Math.max(12, Math.round(colsN * 0.115));
+  const mr = Math.max(15, Math.round(STAR_ROW));
+  const moonR = 4.15;
+  const cutR  = 3.45;
+  const cutX  = 1.85, cutY = -0.55; // taglio leggermente inclinato verso l'alto-destra -> falce armoniosa e classica!
+  for (let dr = -6; dr <= 6; dr++) {
+    for (let dc = -11; dc <= 11; dc++) {
+      const x = dc * CW / 10, y = dr * CH / 10;
+      const d1 = Math.hypot(x, y);
+      const d2 = Math.hypot(x - cutX, y - cutY);
+      const c = mc + dc, r = mr + dr;
+      if (c < 2 || c >= colsN - 2 || r < 2 || r >= rowsN - 2) continue;
+      const i = r * colsN + c;
+      if (d1 <= moonR && d2 >= cutR) {
+        // Spessore locale della falce per transizione morbida verso le due punte affilate
+        const rimOuter = Math.min(1, (moonR - d1) / 0.72);
+        const rimInner = Math.min(1, (d2 - cutR) / 0.72);
+        const fullness = Math.min(rimOuter, rimInner);
+        // Luce lunare molto chiara e brillante (crema-bianco luminoso)
+        const lum = Math.min(1, 0.74 + 0.26 * fullness);
+        const code = fullness > 0.65 ? 64 : fullness > 0.38 ? 35 : fullness > 0.18 ? 37 : 43; // @ # % +
+        ch[i] = code;
+        col[i * 3] = 1.00 * lum;
+        col[i * 3 + 1] = 0.98 * lum;
+        col[i * 3 + 2] = 0.90 * lum;
+      } else if (d1 <= moonR + 1.85 && d2 >= cutR - 0.35 && ((dc * 3 + dr * 5) & 1) === 0) {
+        // Alone lunare argentino soffuso intorno all'arco esterno illuminato
+        const h = Math.max(0, 1 - (d1 - moonR) / 1.85) * 0.48;
+        if (h > 0.08 && !ch[i]) {
+          ch[i] = h > 0.26 ? 58 : 46; // : .
+          col[i * 3] = 0.86 * h; col[i * 3 + 1] = 0.92 * h; col[i * 3 + 2] = 1.00 * h;
+        }
+      }
+    }
+  }
+
+  return { ch, col, villageLights };
+}
+
+function drawVillageLights(bg, t, qrMorph) {
+  if (!bg || !bg.villageLights || qrMorph > 0.65) return;
+  const vis = 1 - qrMorph / 0.65;
+  for (const [c, r, ph, kind] of bg.villageLights) {
+    if (c < 1 || c >= COLS - 1 || r < 2 || r >= ROWS - 2) continue;
+    if (kind === 2) {
+      // Sottile filo di fumo caldo che sale dolcemente dal camino
+      for (let s = 0; s < 3; s++) {
+        const sr = r - s;
+        const sc = Math.round(c + Math.sin(t * 1.1 + ph + s * 0.9) * 0.8 + s * 0.35);
+        if (sr < 2 || sc < 1 || sc >= COLS - 1) continue;
+        const si = sr * COLS + sc;
+        if (chars[si]) continue;
+        const f = (1 - s / 3.4) * 0.24 * vis;
+        setCell(si, s === 0 ? 58 : 46, 0.58 * f, 0.66 * f, 0.82 * f);
+      }
+      continue;
+    }
+    const i = r * COLS + c;
+    const flicker = 0.88 + 0.12 * Math.sin(t * (kind === 1 ? 2.4 : 4.2) + ph);
+    const lum = flicker * vis;
+    if (kind === 0) {
+      // Finestra luminosa e chiarissima (oro-avorio brillante con alone caldo attorno!)
+      const code = flicker > 0.93 ? 64 : 35; // @ / #
+      setCell(i, code, Math.min(1, 1.00 * lum), Math.min(1, 0.92 * lum), Math.min(1, 0.62 * lum));
+      const spill = [i - 1, i + 1];
+      for (const si of spill) {
+        if (si >= 0 && si < NCELL) {
+          if (!chars[si]) setCell(si, 46, 0.75 * lum, 0.58 * lum, 0.24 * lum);
+          else {
+            cols[si * 3]     = Math.min(1, cols[si * 3]     + 0.42 * lum);
+            cols[si * 3 + 1] = Math.min(1, cols[si * 3 + 1] + 0.32 * lum);
+            cols[si * 3 + 2] = Math.min(1, cols[si * 3 + 2] + 0.14 * lum);
+          }
+        }
+      }
+    } else {
+      // Lampione del villaggio: punto luce chiaro brillante con micro-alone
+      setCell(i, 64, Math.min(1, 1.00 * lum), Math.min(1, 0.96 * lum), Math.min(1, 0.76 * lum));
+      if (r - 1 >= 2 && !chars[i - COLS]) setCell(i - COLS, 43, 0.68 * lum, 0.58 * lum, 0.32 * lum);
+      if (c - 1 >= 1 && !chars[i - 1]) setCell(i - 1, 46, 0.55 * lum, 0.45 * lum, 0.22 * lum);
+      if (c + 1 < COLS - 1 && !chars[i + 1]) setCell(i + 1, 46, 0.55 * lum, 0.45 * lum, 0.22 * lum);
+    }
+  }
+}
+
+function drawAurora(t, qrMorph) {
+  if (qrMorph > 0.65) return;
+  const fade = 1 - qrMorph / 0.65;
+  const glyphs = [46, 58, 126, 45, 43]; // . : ~ - + (morbida, senza ^ spigolosi)
+  const rStart = Math.max(3, Math.round(STAR_ROW - 6));
+  const rEnd   = Math.max(rStart + 12, HORIZON_ROW - 5);
+  const spanR  = Math.max(1, rEnd - rStart);
+  for (let r = rStart; r < rEnd; r++) {
+    const ry = (r - rStart) / spanR;
+    const vEnv = Math.sin(ry * Math.PI);
+    if (vEnv < 0.08) continue;
+    for (let c = 1; c < COLS - 1; c++) {
+      const i = r * COLS + c;
+      if (chars[i]) continue;
+      const x = c / COLS;
+      const r1 = Math.sin(x * 6.6 + t * 0.26 + Math.sin(x * 2.9 - t * 0.13) * 1.3);
+      const y1 = 0.34 + 0.22 * r1;
+      const d1 = Math.exp(-(((ry - y1) * 5.0) ** 2));
+
+      const r2 = Math.cos(x * 5.0 - t * 0.20 + 1.2);
+      const y2 = 0.58 + 0.18 * r2;
+      const d2 = Math.exp(-(((ry - y2) * 5.5) ** 2));
+
+      const curtain = 0.62 + 0.38 * Math.sin(c * 0.14 + t * 0.55 + r * 0.12);
+      const val = (d1 * 0.78 + d2 * 0.48) * vEnv * curtain;
+      if (val < 0.25) continue;
+
+      const idx = Math.min(glyphs.length - 1, Math.floor((val - 0.25) * 5.5));
+      const lum = Math.min(0.32, (val - 0.21) * 0.42) * fade;
+      const mix = d2 / Math.max(0.001, d1 + d2);
+      setCell(i, glyphs[idx],
+        (0.10 * (1 - mix) + 0.28 * mix) * lum,
+        (0.76 * (1 - mix) + 0.36 * mix) * lum,
+        (0.60 * (1 - mix) + 0.88 * mix) * lum);
+    }
+  }
+}
+
+function drawShootingStar(t, qrMorph) {
+  if (qrMorph > 0.5) return;
+  const period = 9.5, phase = t % period;
+  if (phase > 1.15) return;
+  const p = phase / 1.15, cyc = Math.floor(t / period);
+  const startC = Math.round(COLS * 0.62) + ((cyc * 19) % Math.max(12, Math.floor(COLS * 0.30)));
+  const startR = 4 + ((cyc * 5) % Math.max(6, Math.floor(STAR_ROW * 0.42)));
+  const tail = [64, 42, 61, 45, 45, 58, 46];
+  for (let k = 0; k < tail.length; k++) {
+    const q = p - k * 0.045;
+    if (q < 0 || q > 1) continue;
+    const c = Math.round(startC - q * 28), r = Math.round(startR + q * 10);
+    if (c < 2 || c >= COLS - 2 || r < 2 || r >= HORIZON_ROW - 4) continue;
+    const f = Math.sin(q * Math.PI) * (1 - k / tail.length) * (1 - qrMorph * 2);
+    if (f < 0.12) continue;
+    setCell(r * COLS + c, tail[k], 0.95 * f, 0.92 * f, 0.78 * f);
+  }
+}
+
+function putText(row, col, str, r, g, b, clearBg = false) {
+  if (row < 0 || row >= ROWS) return;
+  for (let k = 0; k < str.length; k++) {
+    const c = col + k;
+    if (c < 0 || c >= COLS) continue;
+    const ch = str.charCodeAt(k), i = row * COLS + c;
+    if (ch === 32) { if (clearBg) setCell(i, 0, 0, 0, 0); }
+    else setCell(i, ch, r, g, b);
+  }
+}
+
+function drawAsciiHud(t, info, qrMorph) {
+  if (qrMorph > 0.5) return;
+  const vis = 1 - qrMorph * 2;
+  const bR = 0.22 * vis, bG = 0.32 * vis, bB = 0.48 * vis;
+  const gR = 0.98 * vis, gG = 0.80 * vis, gB = 0.34 * vis;
+  const tR = 0.72 * vis, tG = 0.80 * vis, tB = 0.92 * vis;
+  const aR = 0.96 * vis, aG = 0.44 * vis, aB = 0.52 * vis;
+
+  const left = 1, right = COLS - 2, span = right - left + 1;
+  if (span < 40) return;
+
+  // Timer discreto in alto a destra (senza cornice pesante attorno allo schermo)
+  const tStr = t.toFixed(2).padStart(5, "0") + "s";
+  const tBadge = "[ t " + tStr + " ]";
+  putText(1, right - tBadge.length - 1, tBadge, bR, bG, bB, true);
+  putText(1, right - tBadge.length + 1, "t " + tStr, aR, aG, aB);
+
+  // Telemetria pulita in basso a sinistra (uguale alla versione precedente, solo se non collide con la barra)
+  if (span >= 112) {
+    const rHud = ROWS - 2;
+    const degStr = info.deg.toFixed(1).padStart(5, "0");
+    const litStr = String(info.lights).padStart(3, " ");
+    const stat = span >= 142
+      ? `+--[ ${HANDLE} | ROT ${degStr}d | LUCI ${litStr} | GLIFI ${info.letters.toLocaleString("en-US")} ]--+`
+      : `+--[ ROT ${degStr}d | LUCI ${litStr} | GLIFI ${info.letters} ]--+`;
+    putText(rHud, left, stat, bR, bG, bB, true);
+    putText(rHud, left + 5, stat.slice(5, stat.length - 5), tR, tG, tB);
+    if (span >= 142) putText(rHud, left + 5, HANDLE, gR, gG, gB);
+  }
+}
+
+// ---- Piattaforma QR 3D sotto l'albero (sincronizzata in tempo reale con URL e colori!) ----
+function rebuildQRData() {
+  const url = getShareUrl();
+  curQR = QR.encode(url);
+  const tag = document.getElementById("qrVerTag");
+  if (tag) tag.textContent = `QR v${curQR.ver} (${curQR.size}x${curQR.size})`;
+
+  // Genera nuvola di punti 3D per i moduli della piattaforma QR sul terreno
+  const pts = [];
+  const S = curQR.size;
+  const modW = (QR_HALF * 2) / S;
+  const R = rng(3141);
+
+  const isFinderCenter = (mr, mc) => {
+    const inTL = mr >= 2 && mr <= 4 && mc >= 2 && mc <= 4;
+    const inTR = mr >= 2 && mr <= 4 && mc >= S - 5 && mc <= S - 3;
+    const inBL = mr >= S - 5 && mr <= S - 3 && mc >= 2 && mc <= 4;
+    return inTL ? 1 : inTR ? 2 : inBL ? 3 : 0;
+  };
+
+  // Bordo/piastra innevata quadrata con contorno natalizio sottile (stile Reel 2 fuso in ASCII scuro)
+  for (let mr = 0; mr < S; mr++) {
+    for (let mc = 0; mc < S; mc++) {
+      const dark = curQR.modules[mr][mc] === 1;
+      const wx = -QR_HALF + (mc + 0.5) * modW;
+      const wz = -QR_HALF + (mr + 0.5) * modW;
+      const dist = Math.hypot(wx, wz);
+      const fc = isFinderCenter(mr, mc);
+
+      if (dark) {
+        // I moduli scuri diventano piccoli ciuffi di aghi/blocchi sulla piastra QR
+        const nSub = dist > 0.34 ? 6 : 3;
+        for (let k = 0; k < nSub; k++) {
+          const jx = wx + (R() - 0.5) * modW * 0.85;
+          const jz = wz + (R() - 0.5) * modW * 0.85;
+          const jy = GROUND + 0.008 + R() * 0.014;
+          pts.push([jx, jy, jz, fc, R(), 1]); // 1 = dark QR module
+        }
+      } else if ((mr + mc) % 2 === 0 && dist > 0.36) {
+        // Modulo chiaro: neve ghiacciata morbida sulla piastra
+        pts.push([wx, GROUND + 0.004, wz, 0, R(), 0]);
+      }
+    }
+  }
+  // Cornicetta rossa sottile lungo i 4 bordi della piastra QR (richiamo elegante al Reel 2)
+  const rimPad = QR_HALF + 0.045;
+  for (let i = 0; i < 160; i++) {
+    const u = -rimPad + (i / 159) * (rimPad * 2);
+    pts.push([ u, GROUND + 0.005, -rimPad, 9, i / 160, 2]);
+    pts.push([ u, GROUND + 0.005,  rimPad, 9, i / 160, 2]);
+    pts.push([-rimPad, GROUND + 0.005,  u, 9, i / 160, 2]);
+    pts.push([ rimPad, GROUND + 0.005,  u, 9, i / 160, 2]);
+  }
+  qrBasePts = pts;
+}
+
+function resizeScene() {
+  const vw = Math.max(300, document.documentElement.clientWidth || window.innerWidth);
+  const vh = Math.max(340, document.documentElement.clientHeight || window.innerHeight);
+  const aspect = vw / vh;
+
+  if (aspect >= 1.15) {
+    ROWS = Math.round(Math.max(84, Math.min(106, vh / 10.0)));
+    COLS = Math.round(Math.max(120, Math.min(276, ROWS * (CH / CW) * aspect)));
+  } else {
+    const minCols = 96;
+    const rowsForMinCols = Math.ceil(minCols / ((CH / CW) * aspect));
+    ROWS = Math.round(Math.max(108, Math.min(144, Math.max(vh / 8.8, rowsForMinCols))));
+    COLS = Math.round(ROWS * (CH / CW) * aspect);
+  }
+
+  NCELL = COLS * ROWS;
+  chars = new Uint8Array(NCELL);
+  cols  = new Float32Array(NCELL * 3);
+  zbuf  = new Float32Array(NCELL);
+  lightGrid = new Float32Array(NCELL * 3);
+
+  STAR_ROW = Math.round(ROWS * (aspect >= 1.15 ? 0.270 : 0.285));
+  BASE_ROW = Math.round(ROWS * (aspect >= 1.15 ? 0.875 : 0.860));
+  const pTop = projY(1.055, BASE_TILT), pBot = projY(GROUND, BASE_TILT);
+  SCALE_Y = (BASE_ROW - STAR_ROW) / Math.max(0.1, pTop - pBot);
+  SCALE_X = SCALE_Y * CH / CW;
+  BASE_ROW_C = STAR_ROW + pTop * SCALE_Y;
+  ROW_C = BASE_ROW_C;
+  const vHor = -D_CAM * Math.tan(BASE_TILT);
+  HORIZON_ROW = Math.min(ROWS - 8, Math.max(STAR_ROW + 10, Math.round(BASE_ROW_C - vHor * SCALE_Y)));
+
+  canvas.width = COLS * CW;
+  canvas.height = ROWS * CH;
+  scene = document.createElement("canvas");
+  scene.width = canvas.width;
+  scene.height = canvas.height;
+  sctx = scene.getContext("2d");
+  img = sctx.createImageData(scene.width, scene.height);
+
+  glow = document.createElement("canvas");
+  glow.width = Math.max(64, Math.floor(scene.width / 4));
+  glow.height = Math.max(64, Math.floor(scene.height / 4));
+  gctx = glow.getContext("2d");
+
+  BG_HORIZON = buildAtmosphericBg(COLS, ROWS, HORIZON_ROW);
+  SIGN = buildCursiveSign(COLS, ROWS);
+
+  const R = rng(2026);
+  const areaRatio = NCELL / (120 * 128);
+  const nFlakes = Math.round(Math.max(420, Math.min(1000, 560 * areaRatio)));
+  FLAKES = Array.from({ length: nFlakes }, (_, i) => {
+    const layer = i < nFlakes * 0.42 ? 0 : i < nFlakes * 0.80 ? 1 : 2;
+    const spd = layer === 0 ? 0.35 + 0.45 * R() : layer === 1 ? 0.9 + 0.8 * R() : 1.7 + 1.1 * R();
+    return [R() * COLS, R() * ROWS, spd, R(), layer];
+  });
+  const nStars = Math.round(Math.max(140, Math.min(320, 185 * areaRatio)));
+  SKY_STARS = Array.from({ length: nStars }, () => {
+    const c = 1 + Math.floor(R() * (COLS - 2));
+    const r = 1 + Math.floor(R() * Math.max(20, ROWS - 3));
+    const tint = R() < 0.65 ? [0.78, 0.86, 1.0] : R() < 0.85 ? [1.0, 0.92, 0.74] : [0.74, 0.92, 1.0];
+    return [c, r, R() * TAU, 0.6 + 1.8 * R(), tint, R()];
+  });
+}
+
+function setCell(i, code, r, g, b) {
+  chars[i] = code;
+  cols[i * 3] = r;
+  cols[i * 3 + 1] = g;
+  cols[i * 3 + 2] = b;
+}
+
+// ---- Babbo Natale 3D: arriva per ultimo da fuori schermo con 5 renne (2 coppie + Rudolph davanti col naso luminoso!) ----
+function drawSanta3D(S, t, yaw, qrMorph) {
+  if (t < T_SANTA || qrMorph > 0.72) return;
+  const age = t - T_SANTA;
+  const vis = Math.max(0, 1 - qrMorph / 0.72);
+  const orbitRate = 0.48;
+
+  const ca = Math.cos(yaw), sa = Math.sin(yaw);
+  const projectPt = (wx, wy, wz) => {
+    const xr = wx * ca - wz * sa, zr = wx * sa + wz * ca;
+    const dy = wy - PIVOT_Y;
+    const yc = dy * CT + zr * ST, zc = -dy * ST + zr * CT;
+    const persp = D_CAM / Math.max(0.45, D_CAM - zc);
+    return {
+      c: Math.round(COLS / 2 + xr * persp * SCALE_X),
+      r: Math.round(ROW_C - yc * persp * SCALE_Y),
+      z: zc
+    };
+  };
+
+  const gallopBase = t * 11.5;
+  const nosePulse = 0.68 + 0.32 * Math.sin(t * 10.5);
+
+  // 1. Orbita 3D ampia e inclinata attorno all'albero: le 5 renne + Rudolph restano SEMPRE
+  //    ben distanziate e con le briglie dorate ben visibili anche nelle curve dell'orbita!
+  const sleighElap = age - 0.70;
+  const maxFitR2 = Math.max(0.46, (COLS * 0.5 - 10) / Math.max(1, SCALE_X));
+  const R_orb2 = Math.min(0.82, maxFitR2);
+  const T_ENT2 = 3.0;
+  const offR2 = Math.max(1.25, (COLS * 0.54) / Math.max(1, SCALE_X) - R_orb2 + 0.35);
+  const flightPos2 = (elap) => {
+    const u = Math.min(1, Math.max(0, elap / T_ENT2));
+    const rem = 1 - u;
+    const ang = Math.PI - elap * orbitRate;
+    const r = R_orb2 + offR2 * (rem * rem * rem);
+    // Inclinazione orbitale elegante (+0.15*sin) cosi' anche sui lati dell'albero le renne non si sovrappongono mai!
+    const yBase = 0.62 + 0.14 * Math.sin(ang + 0.35);
+    const ySwoop = 0.36 * (rem * rem * rem);
+    return [r * Math.cos(ang), yBase + ySwoop, r * Math.sin(ang)];
+  };
+
+  // Passo ad arco 3D costante (distanza reale fissa lungo la curva sia in ingresso sia in piena orbita!)
+  const advanceArc = (startElap, targetDist) => {
+    let cur = startElap, acc = 0;
+    const step = 0.04;
+    for (let it = 0; it < 120 && acc < targetDist; it++) {
+      const a = flightPos2(cur), b = flightPos2(cur + step);
+      acc += Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+      cur += step;
+    }
+    return cur;
+  };
+
+  // Distanze fisiche generose tra Slitta -> 4 Renne -> Rudolph (treno ben spaziato con briglie tese!)
+  const e1 = advanceArc(sleighElap, 0.21);
+  const e2 = advanceArc(e1, 0.16);
+  const e3 = advanceArc(e2, 0.17);
+  const e4 = advanceArc(e3, 0.16);
+  const eR = advanceArc(e4, 0.19);
+  const formation = [
+    { pts: S.deerNormal,  elap: e1, lat: -0.055, yOff:  0.014, ph: 0.4 },
+    { pts: S.deerNormal,  elap: e2, lat:  0.055, yOff: -0.012, ph: 1.9 },
+    { pts: S.deerNormal,  elap: e3, lat: -0.055, yOff:  0.014, ph: 3.1 },
+    { pts: S.deerNormal,  elap: e4, lat:  0.055, yOff: -0.012, ph: 1.2 },
+    { pts: S.deerRudolph, elap: eR, lat:  0.000, yOff:  0.008, ph: 0.0 }
+  ];
+
+  // Helper posizione 3D di un punto lungo una corsia laterale (per slitta, renne e briglie!)
+  const lanePoint = (elap, latOff, yExtra) => {
+    const p0 = flightPos2(elap);
+    const p1 = flightPos2(elap + 0.05);
+    const fwd = norm3([p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]]);
+    const side = norm3([-fwd[2], 0, fwd[0]]);
+    return {
+      pos: [p0[0] + side[0] * latOff, p0[1] + yExtra, p0[2] + side[2] * latOff],
+      fwd, side
+    };
+  };
+
+  // Helper per disegnare una briglia dorata ben visibile tra due ancore 3D (con leggera curva catenaria!)
+  const drawReinSeg = (a3, b3) => {
+    if (!a3 || !b3) return;
+    const steps = 26;
+    for (let k = 0; k <= steps; k++) {
+      const u = k / steps;
+      const sag = -0.016 * Math.sin(u * Math.PI);
+      const wx = a3[0] + (b3[0] - a3[0]) * u;
+      const wy = a3[1] + (b3[1] - a3[1]) * u + sag;
+      const wz = a3[2] + (b3[2] - a3[2]) * u;
+      const pr = projectPt(wx, wy, wz);
+      if (pr.c < 1 || pr.c >= COLS - 1 || pr.r < 1 || pr.r >= ROWS - 1) continue;
+      const cell = pr.r * COLS + pr.c;
+      const zr = pr.z + 0.042;
+      if (zr <= zbuf[cell]) continue;
+      zbuf[cell] = zr;
+      const code = (k % 5 === 0) ? 126 : 61; // ~ = luminose e nettamente visibili!
+      setCell(cell, code, 1.0 * vis, 0.88 * vis, 0.42 * vis);
+    }
+  };
+
+  // 1. Scia 3D di polvere di stelle dorata dietro la slitta
+  const trailGlyphs = [42, 43, 126, 58, 46];
+  for (let k = 1; k <= 58; k++) {
+    const tk = sleighElap - k * 0.048;
+    if (tk < 0) break;
+    const tp = flightPos2(tk);
+    const waveY = Math.sin(t * 5.0 - k * 0.45) * 0.015;
+    const pr = projectPt(tp[0], tp[1] - 0.01 + waveY, tp[2]);
+    if (pr.c < 1 || pr.c >= COLS - 1 || pr.r < 1 || pr.r >= ROWS - 1) continue;
+    const cell = pr.r * COLS + pr.c;
+    if (pr.z + 0.02 <= zbuf[cell]) continue;
+    const fade = (1 - k / 59) ** 1.05 * vis;
+    const tw = 0.58 + 0.42 * Math.sin(t * 9.5 + k * 1.9);
+    const lum = Math.min(1, fade * tw * 1.15);
+    if (lum < 0.12) continue;
+    const gi = Math.min(trailGlyphs.length - 1, Math.floor((1 - fade) * trailGlyphs.length));
+    setCell(cell, trailGlyphs[gi], 1.0 * lum, 0.88 * lum, 0.42 * lum);
+  }
+
+  // 2. Render Slitta + 5 Renne distanziate + Rudolph
+  const renderUnit2 = (pts, elap, latOff, yOff, phaseOff) => {
+    if (elap < -0.25) return null;
+    const lp = lanePoint(elap, latOff, yOff);
+    const [ox, oy, oz] = lp.pos;
+    const { fwd, side } = lp;
+    for (let i = 0; i < pts.length; i++) {
+      const sp = pts[i];
+      let lx = sp[0], ly = sp[1], lz = sp[2];
+      const kind = sp[6], ph = sp[7];
+      if (kind === 9 || kind === 10) {
+        const dir = kind === 9 ? 1 : -1;
+        const gPh = Math.sin(gallopBase + phaseOff);
+        lx += dir * gPh * 0.022 * ph;
+        ly += Math.abs(gPh) * 0.008 * ph;
+      } else if (kind >= 6) {
+        ly += Math.sin(gallopBase + phaseOff) * 0.006;
+      }
+      const wx = ox + fwd[0] * lx + side[0] * lz;
+      const wy = oy + ly + fwd[1] * lx;
+      const wz = oz + fwd[2] * lx + side[2] * lz;
+      const pr = projectPt(wx, wy, wz);
+      if (pr.c < 1 || pr.c >= COLS - 1 || pr.r < 1 || pr.r >= ROWS - 1) continue;
+      const cell = pr.r * COLS + pr.c;
+      const zt = pr.z + 0.04;
+      if (zt <= zbuf[cell]) continue;
+      zbuf[cell] = zt;
+
+      let cr = sp[3] * vis, cg = sp[4] * vis, cb = sp[5] * vis;
+      let code = 35;
+      if (kind === 0) code = ph > 0.6 ? 64 : 35;
+      else if (kind === 1) code = 61;
+      else if (kind === 2) code = 35;
+      else if (kind === 3) code = 64;
+      else if (kind === 4) code = ph > 0.5 ? 37 : 43;
+      else if (kind === 6) code = 61;
+      else if (kind === 7) code = 86;
+      else if (kind === 9 || kind === 10) code = 47;
+      else if (kind === 8) {
+        code = nosePulse > 0.72 ? 64 : 42;
+        setCell(cell, code, 1.0 * vis, 0.24 * nosePulse * vis, 0.24 * nosePulse * vis);
+        const flare = [
+          [cell - 1, 43, 0.92], [cell + 1, 43, 0.92],
+          [cell - COLS, 43, 0.85], [cell + COLS, 43, 0.85],
+          [cell - 2, 46, 0.62], [cell + 2, 46, 0.62]
+        ];
+        for (const [hi, fch, w] of flare) {
+          if (hi >= 0 && hi < NCELL && zt + 0.01 > zbuf[hi]) {
+            const hLum = w * (0.78 + 0.22 * nosePulse) * vis;
+            if (!chars[hi] || cols[hi * 3] < 0.7) setCell(hi, fch, Math.min(1, hLum * 1.1), 0.10 * hLum, 0.14 * hLum);
+            else cols[hi * 3] = Math.min(1, cols[hi * 3] + hLum * 0.8);
+          }
+        }
+        continue;
+      }
+      setCell(cell, code, cr, cg, cb);
+    }
+    return [ox + fwd[0] * 0.022, oy + 0.036, oz + fwd[2] * 0.022];
+  };
+
+  const sleighAnchor = renderUnit2(S.sleighPts, sleighElap, 0, 0, 0);
+  const deerAnchors = formation.map(f => renderUnit2(f.pts, f.elap, f.lat, f.yOff, f.ph));
+
+  // 3. Doppie briglie dorate ben visibili: Slitta -> Renna 1 -> Renna 3 -> Rudolph & Slitta -> Renna 2 -> Renna 4 -> Rudolph
+  if (sleighAnchor) {
+    const sHandsL = lanePoint(sleighElap + 0.05, -0.014, 0.044).pos;
+    const sHandsR = lanePoint(sleighElap + 0.05,  0.014, 0.044).pos;
+    drawReinSeg(sHandsL, deerAnchors[0]);
+    drawReinSeg(sHandsR, deerAnchors[1]);
+  }
+  drawReinSeg(deerAnchors[0], deerAnchors[2]);
+  drawReinSeg(deerAnchors[1], deerAnchors[3]);
+  drawReinSeg(deerAnchors[2], deerAnchors[4]);
+  drawReinSeg(deerAnchors[3], deerAnchors[4]);
+}
+
+// Calcola il punto di accensione della scritta sincronizzato alla posizione reale di Babbo Natale sotto di essa!
+function computeSyncedSignHead(Sgn, curT) {
+  if (!Sgn || curT < T_SANTA) return -0.05;
+  const age = curT - T_SANTA;
+  if (age > 7.2) return 1.06;
+  const maxFitR2 = Math.max(0.46, (COLS * 0.5 - 10) / Math.max(1, SCALE_X));
+  const R_orb2 = Math.min(0.82, maxFitR2);
+  const T_ENT2 = 3.0, orbitRate = 0.48;
+  const offR2 = Math.max(1.25, (COLS * 0.54) / Math.max(1, SCALE_X) - R_orb2 + 0.35);
+  let maxU = -0.05;
+  const steps = Math.max(10, Math.ceil(age * 16));
+  for (let s = 0; s <= steps; s++) {
+    // Segue il fronte/centro del treno di Babbo Natale (slitta + prime renne) che vola sotto la scritta
+    const elap = (age * s) / steps - 0.15;
+    if (elap < 0) continue;
+    const u = Math.min(1, elap / T_ENT2), rem = 1 - u;
+    const ang = Math.PI - elap * orbitRate;
+    const r = R_orb2 + offR2 * (rem * rem * rem);
+    const wx = r * Math.cos(ang), wz = r * Math.sin(ang);
+    const wy = 0.62 + 0.14 * Math.sin(ang + 0.35) + 0.36 * (rem * rem * rem);
+    const dy = wy - PIVOT_Y;
+    const zc = -dy * ST + wz * CT;
+    const persp = D_CAM / Math.max(0.45, D_CAM - zc);
+    const screenC = COLS / 2 + wx * persp * SCALE_X;
+    const signU = (screenC - Sgn.startC) / Math.max(1, Sgn.signWCols);
+    if (signU > maxU) maxU = signU;
+  }
+  // Quando il treno raggiunge il lato destro completa con fluidita' le ultime lettere finali
+  if (age > 4.4) maxU = Math.max(maxU, Math.min(1.06, 0.78 + (age - 4.4) * 0.28));
+  return Math.min(1.06, maxU);
+}
+
+// ---- Scritta "Buon Natale" continua in corsivo con lucine fisse a intermittenza ----
+function drawCursiveSign(Sgn, t, qrMorph) {
+  if (!Sgn || t < T_MSG || qrMorph > 0.55) return;
+  const vis = Math.max(0, 1 - qrMorph / 0.55);
+  const age = t - T_MSG;
+  const head = computeSyncedSignHead(Sgn, t);
+  if (head <= 0) return;
+
+  // 1. Tratto corsivo molto brillante e chiaro (oro-champagne luminoso e ben leggibile!)
+  for (let i = 0; i < Sgn.cells.length; i++) {
+    const pt = Sgn.cells[i];
+    if (pt.u > head) continue;
+    const tip = Math.max(0, 1 - (head - pt.u) / 0.045);
+    const wave = 0.5 + 0.5 * Math.sin(t * 2.4 + pt.u * 16 - pt.r * 0.2);
+    const b = Math.min(1, (0.64 + 0.32 * pt.cov + 0.12 * wave + tip * 0.55)) * vis;
+    const code = tip > 0.45 ? 64 : pt.cov > 0.68 ? 35 : pt.cov > 0.42 ? 61 : 43; // @ # = +
+    setCell(pt.cell, code,
+      Math.min(1, b * 1.04 + tip * 0.20 * vis),
+      Math.min(1, b * 0.90 + tip * 0.25 * vis),
+      Math.min(1, b * 0.56 + tip * 0.55 * vis));
+  }
+
+  // 2. Lucine fisse a intermittenza (4 circuiti alternati chiarissimi e scintillanti come su un albero!)
+  const circuitStates = [0, 1, 2, 3].map(ch => {
+    const cyc = (t * 0.82 + ch * 0.25) % 1;
+    if (cyc < 0.56) return 0.94 + 0.16 * Math.sin((cyc / 0.56) * Math.PI);
+    if (cyc < 0.70) return 0.94 - ((cyc - 0.56) / 0.14) * 0.64;
+    if (cyc < 0.86) return 0.30;
+    return 0.30 + ((cyc - 0.86) / 0.14) * 0.64;
+  });
+
+  const allFlash = age > 3.2 && (age % 7.0) < 0.36
+    ? Math.sin(((age % 7.0) / 0.36) * Math.PI) * 0.45 : 0;
+
+  for (let i = 0; i < Sgn.bulbs.length; i++) {
+    const b = Sgn.bulbs[i];
+    if (b.u > head) continue;
+    const tip = Math.max(0, 1 - (head - b.u) / 0.05);
+    const twinkle = 0.84 + 0.18 * Math.sin(t * 5.2 + b.ph);
+    const level = Math.min(1.25, circuitStates[b.circuit] * twinkle + tip + allFlash);
+
+    let code;
+    if (tip > 0.45 || level > 0.88) code = 64;       // @ lucina bianca-oro al picco
+    else if (level > 0.64) code = 42;                // * lucina brillante
+    else if (level > 0.42) code = 79;                // O lucina accesa
+    else code = 111;                                 // o lucina in pausa
+
+    const hot = Math.max(0, level - 0.58) * 1.45;
+    const rr = Math.min(1, (b.tint[0] * Math.max(0.62, level) + hot * 0.36) * vis);
+    const gg = Math.min(1, (b.tint[1] * Math.max(0.58, level) + hot * 0.42) * vis);
+    const bb = Math.min(1, (b.tint[2] * Math.max(0.42, level) + hot * 0.72) * vis);
+    setCell(b.cell, code, rr, gg, bb);
+
+    if (level > 0.82 && vis > 0.5) {
+      const hLum = Math.min(1, (level - 0.76) * 1.65) * vis;
+      const halo = [b.cell - 1, b.cell + 1, b.cell - COLS, b.cell + COLS];
+      for (const hi of halo) {
+        if (hi >= 0 && hi < NCELL && !chars[hi]) {
+          setCell(hi, level > 0.98 ? 43 : 46, Math.min(1, rr * hLum * 0.72), Math.min(1, gg * hLum * 0.70), Math.min(1, bb * hLum * 0.62));
+        }
+      }
+    }
+  }
+}
+
+// ---- Fuochi d'artificio ASCII interattivi ----
+const bursts = [];
+function spawnBurst(col, row) {
+  const palette = [themeRGB.star, themeRGB.garland, [1.0, 0.42, 0.48], [0.46, 0.86, 1.0], WHITE];
+  const color = palette[Math.floor(Math.random() * palette.length)];
+  const parts = [];
+  for (let k = 0; k < 26; k++) {
+    const a = (TAU * k) / 26 + (Math.random() - 0.5) * 0.18;
+    const spd = 7 + Math.random() * 11;
+    parts.push({ vx: Math.cos(a) * spd * 1.45, vy: Math.sin(a) * spd * 0.85, ph: Math.random() });
+  }
+  bursts.push({ c: col, r: row, born: t, color, parts });
+}
+
+function drawBursts(nowT) {
+  for (let b = bursts.length - 1; b >= 0; b--) {
+    const B = bursts[b], age = nowT - B.born;
+    if (age < 0 || age > 1.65) { bursts.splice(b, 1); continue; }
+    const life = 1 - age / 1.65;
+    for (const p of B.parts) {
+      const c = Math.round(B.c + p.vx * age * (1 - 0.28 * age));
+      const r = Math.round(B.r + p.vy * age + 3.2 * age * age);
+      if (c < 1 || c >= COLS - 1 || r < 1 || r >= ROWS - 1) continue;
+      const tw = 0.65 + 0.35 * Math.sin(nowT * 18 + p.ph * 40);
+      const lum = Math.min(1, life * 1.25 * tw);
+      const code = life > 0.72 ? 64 : life > 0.45 ? 42 : life > 0.22 ? 43 : 46;
+      setCell(r * COLS + c, code,
+        Math.min(1, B.color[0] * lum + (life > 0.78 ? 0.35 : 0)),
+        Math.min(1, B.color[1] * lum + (life > 0.78 ? 0.35 : 0)),
+        Math.min(1, B.color[2] * lum + (life > 0.78 ? 0.35 : 0)));
+    }
+  }
+}
+
+// ---- Raggi stella ----
+const RAYS = [
+  [ 1,  0, "-", 15, 1, 5], [-1,  0, "-", 15, 1, 5],
+  [ 0, -1, "|",  6, 1, 3], [ 0,  1, "|",  6, 1, 3],
+  [ 1, -1, "/",  6, 1, 3], [-1, -1, "\\", 6, 1, 3],
+  [ 1,  1, "\\", 5, 1, 3], [-1,  1, "/",  5, 1, 3]
+];
+
+// ---- Render fotogramma 3D ASCII + Morphing QR ----
+function frame(S, t, yaw, qrMorph) {
+  const { Q, star } = S;
+  const leafC = themeRGB.leaf, garC = themeRGB.garland, starC = themeRGB.star;
+
+  chars.fill(0);
+  cols.fill(0);
+  zbuf.fill(-1e9);
+  lightGrid.fill(0);
+
+  // 1. Aurora boreale soffusa + stelle fisse + stella cadente
+  drawAurora(t, qrMorph);
+  for (const [sc, sr, ph, spd, tint, kind] of SKY_STARS) {
+    const i = sr * COLS + sc;
+    const tw = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(t * spd + ph));
+    const code = kind > 0.88 && tw > 0.82 ? 43 : kind > 0.55 ? 42 : tw > 0.65 ? 39 : 46;
+    const lum = (kind > 0.85 ? 0.78 : 0.50) * tw;
+    setCell(i, code, tint[0] * lum, tint[1] * lum, tint[2] * lum);
+  }
+  drawShootingStar(t, qrMorph);
+
+  // 1b. Montagne morbide, abeti lontani, villaggio alpino con luci accese e luna crescente 3D!
+  if (BG_HORIZON && qrMorph < 0.65) {
+    const bgVis = 1 - qrMorph / 0.65;
+    for (let i = 0; i < NCELL; i++) {
+      if (BG_HORIZON.ch[i]) {
+        setCell(i, BG_HORIZON.ch[i], BG_HORIZON.col[i * 3] * bgVis, BG_HORIZON.col[i * 3 + 1] * bgVis, BG_HORIZON.col[i * 3 + 2] * bgVis);
+      }
+    }
+    drawVillageLights(BG_HORIZON, t, qrMorph);
+  }
+
+  // 2. Neve leggera nel cielo (nessun pavimento sotto l'albero: rotazione 3D libera a 360 gradi!)
+  for (const f of FLAKES) {
+    if (f[4] === 2) continue;
+    const r = Math.floor((f[1] + f[2] * t) % Math.max(12, HORIZON_ROW - 1));
+    const sway = (f[4] === 0 ? 0.5 : 1.1) * Math.sin(t * 0.65 + f[3] * TAU);
+    const c = Math.floor(((f[0] + sway) % COLS + COLS) % COLS);
+    const i = r * COLS + c;
+    const tw = (f[4] === 0 ? 0.26 : 0.42) + 0.28 * (0.5 + 0.5 * Math.sin(t * 2.2 + f[3] * 35));
+    const ch = f[4] === 0 ? (f[3] > 0.5 ? 46 : 39) : (f[3] > 0.65 ? 42 : 46);
+    setCell(i, ch, 0.82 * tw, 0.90 * tw, 1.0 * tw);
+  }
+
+  // 3. Piattaforma QR 3D: emerge morbidamente durante la transizione QR
+  const a = (t * SPIN + yaw) * (1 - qrMorph);
+  const ca = Math.cos(a), sa = Math.sin(a);
+  if (qrMorph > 0.04 && qrMorph < 0.96) {
+    const baseVis = Math.min(1, qrMorph * 2.4);
+    for (let i = 0; i < qrBasePts.length; i++) {
+      const p = qrBasePts[i];
+      const xr = p[0] * ca - p[2] * sa, zr = p[0] * sa + p[2] * ca;
+      const dy = (p[1] - PIVOT_Y) * (1 - qrMorph);
+      const yc = dy * CT + zr * ST, zc = -dy * ST + zr * CT;
+      const persp = D_CAM / Math.max(0.45, D_CAM - zc);
+      const c = Math.round(COLS / 2 + xr * persp * SCALE_X);
+      const r = Math.round(ROW_C - yc * persp * SCALE_Y);
+      if (c < 0 || c >= COLS || r < 0 || r >= ROWS) continue;
+      const cell = r * COLS + c;
+      if (zc + 0.01 <= zbuf[cell]) continue;
+      zbuf[cell] = zc + 0.01;
+      const kindQ = p[5], fc = p[3];
+      if (kindQ === 2) {
+        setCell(cell, 61, 0.72 * baseVis, 0.14 * baseVis, 0.18 * baseVis);
+      } else if (kindQ === 1) {
+        let cr = leafC[0] * 0.78, cg = leafC[1] * 0.78, cb = leafC[2] * 0.78;
+        if (fc === 1) { cr = RED[0]; cg = RED[1]; cb = RED[2]; }
+        else if (fc === 2) { cr = BLUE[0]; cg = BLUE[1]; cb = BLUE[2]; }
+        else if (fc === 3) { cr = PLUM[0]; cg = PLUM[1]; cb = PLUM[2]; }
+        setCell(cell, p[4] > 0.55 ? 35 : 37, cr * baseVis, cg * baseVis, cb * baseVis);
+      } else {
+        setCell(cell, p[4] > 0.5 ? 126 : 58, 0.58 * baseVis, 0.64 * baseVis, 0.76 * baseVis);
+      }
+    }
+  }
+
+  // 4. Albero 3D con rotazione completa 360° attorno al suo centro (PIVOT_Y)
+  const flatten = 1 - Math.min(1, qrMorph * 1.12);
+  const starWarmth = t >= T_STAR ? Math.min(1, (t - T_STAR) / 0.8) : 0;
+  let nv = 0, lights = 0;
+  while (nv < Q.N && Q.t0[nv] <= t) nv++;
+
+  if (qrMorph < 0.94) {
+    for (let i = 0; i < nv; i++) {
+      const kind = Q.kind[i], age = t - Q.t0[i];
+      if (kind === 1) lights++;
+      let x = Q.px[i], y = Q.py[i], z = Q.pz[i];
+
+      if (kind === 2) {
+        const e = Math.min(1, age / 0.36);
+        const sc = 1 + 2.7 * (e - 1) ** 3 + 1.7 * (e - 1) ** 2;
+        x = Q.cx[i] + (x - Q.cx[i]) * sc;
+        y = Q.cy[i] + (y - Q.cy[i]) * sc;
+        z = Q.cz[i] + (z - Q.cz[i]) * sc;
+      } else if (kind === 3) {
+        const e = Math.min(1, age / 0.48);
+        const sc = 0.35 + 0.65 * Math.min(1, age / 0.24);
+        const drop = e < 0.76 ? (1 - e / 0.76) ** 2 : Math.abs(Math.sin(((e - 0.76) / 0.24) * Math.PI)) * 0.08;
+        x = Q.cx[i] + (x - Q.cx[i]) * sc;
+        y = Q.cy[i] + (y - Q.cy[i]) * sc + 0.14 * drop;
+        z = Q.cz[i] + (z - Q.cz[i]) * sc;
+      }
+
+      // Morphing verticale dell'albero verso il centro QR (in vista QR)
+      const dy = (y - PIVOT_Y) * flatten;
+
+      const xr = x * ca - z * sa, zr = x * sa + z * ca;
+      const yc = dy * CT + zr * ST, zc = -dy * ST + zr * CT;
+      const nxr = Q.nx[i] * ca - Q.nz[i] * sa, nzr = Q.nx[i] * sa + Q.nz[i] * ca;
+      const nyc = Q.ny[i] * CT + nzr * ST, nzc = -Q.ny[i] * ST + nzr * CT;
+
+      if ((kind === 0 || kind === 6) && nzc < -0.35 && qrMorph < 0.3) continue;
+
+      const persp = D_CAM / Math.max(0.45, D_CAM - zc);
+      const c = Math.round(COLS / 2 + xr * persp * SCALE_X);
+      const r = Math.round(ROW_C - yc * persp * SCALE_Y);
+      if (c < 0 || c >= COLS || r < 0 || r >= ROWS) continue;
+
+      const cell = r * COLS + c;
+      const zBias = (kind === 1 || kind === 2 || kind === 5) ? 0.035 : 0;
+      const zt = zc + zBias;
+      if (zt <= zbuf[cell]) continue;
+      zbuf[cell] = zt;
+
+      const dot = Math.max(0, nxr * LIGHT[0] + nyc * LIGHT[1] + nzc * LIGHT[2]);
+      const rim = Math.max(0, nxr * RIM[0] + nyc * RIM[1] + nzc * RIM[2]) ** 2 * 0.30;
+      const fresh = (kind === 3 || kind === 7) ? 0 : Math.max(0, 1 - age / 0.62);
+      const shade = Math.min(1.0, Math.max(0.16 + 0.86 * dot + rim * 0.6, fresh));
+
+      let br, bg, bb;
+      if (kind === 0 || kind === 4) {
+        const tone = Q.r[i];
+        br = Math.min(1, leafC[0] * (0.28 + 0.82 * tone));
+        bg = Math.min(1, leafC[1] * (0.28 + 0.82 * tone));
+        bb = Math.min(1, leafC[2] * (0.28 + 0.82 * tone));
+      } else if (kind === 5) {
+        const boost = Q.r[i];
+        br = Math.min(1, garC[0] * boost + (boost > 1 ? 0.12 : 0));
+        bg = Math.min(1, garC[1] * boost + (boost > 1 ? 0.12 : 0));
+        bb = Math.min(1, garC[2] * boost + (boost > 1 ? 0.12 : 0));
+      } else {
+        br = Q.r[i]; bg = Q.g[i]; bb = Q.b[i];
+      }
+
+      let cr = br * (1 - fresh) + WHITE[0] * fresh;
+      let cg = bg * (1 - fresh) + WHITE[1] * fresh;
+      let cb = bb * (1 - fresh) + WHITE[2] * fresh;
+      cr += rim * 0.10; cg += rim * 0.18; cb += rim * 0.32;
+
+      if (starWarmth > 0 && Q.py[i] > 0.68 && (kind === 0 || kind === 6)) {
+        const topF = ((Q.py[i] - 0.68) / 0.32) ** 1.6 * starWarmth * 0.44;
+        cr += topF * starC[0]; cg += topF * starC[1]; cb += topF * starC[2];
+      }
+
+      let k = 0.28 + 0.74 * shade;
+      let code = RAMP.charCodeAt(Math.min(RAMP.length - 1, Math.max(2, Math.floor(shade * (RAMP.length - 1)))));
+      const ph = Q.ph[i];
+
+      if (kind === 6) {
+        code = shade > 0.72 ? 42 : shade > 0.46 ? 94 : shade > 0.30 ? 34 : 58;
+        k = 0.44 + 0.60 * shade;
+      } else if (kind === 5) {
+        const shimmer = 0.5 + 0.5 * Math.sin(t * 4.5 + ph * TAU * 3);
+        code = shimmer > 0.82 ? 42 : GAR.charCodeAt(Math.floor((ph * 12 + t * 1.5) % GAR.length));
+        k = 0.50 + 0.64 * (0.45 * shade + 0.55 * shimmer);
+      } else if (kind === 2) {
+        const spec = Math.max(0, nxr * LIGHT[0] + nyc * LIGHT[1] + (nzc + 1) * 0.45 * LIGHT[2]) ** 6;
+        if (spec > 0.52) { code = 111; cr = 1; cg = 0.98; cb = 0.96; k = 1.0; }
+        else { code = shade > 0.68 ? 64 : shade > 0.42 ? 35 : 61; k = 0.40 + 0.70 * shade; }
+      } else if (kind === 3) {
+        if (ph > 0.5) { code = shade > 0.55 ? 35 : 43; k = 0.56 + 0.52 * shade; }
+        else { code = shade > 0.72 ? 35 : shade > 0.48 ? 37 : shade > 0.28 ? 61 : 58; k = 0.38 + 0.68 * shade; }
+      } else if (kind === 7) {
+        code = shade > 0.55 ? 124 : 58; k = 0.35 + 0.62 * shade;
+      } else if (kind === 1) {
+        const b = (0.5 + 0.5 * Math.sin(t * 3.4 + ph * TAU)) ** 2;
+        code = b > 0.65 ? 64 : b > 0.35 ? 42 : b > 0.16 ? 111 : 46;
+        k = 0.58 + 0.85 * b;
+        if (b > 0.68) {
+          const bleed = (b - 0.68) * 1.15;
+          const nbCells = [cell - 1, cell + 1, cell - COLS, cell + COLS];
+          for (const ni of nbCells) {
+            if (ni >= 0 && ni < NCELL) {
+              lightGrid[ni * 3] += cr * bleed; lightGrid[ni * 3 + 1] += cg * bleed; lightGrid[ni * 3 + 2] += cb * bleed;
+            }
+          }
+        }
+      } else if (kind === 4 && Math.sin(t * 4.8 + ph * 64) > 0.62) {
+        code = 42; cr = 0.94; cg = 0.98; cb = 1.0; k = 1.0;
+      }
+
+      setCell(cell, code, Math.min(1, cr * k), Math.min(1, cg * k), Math.min(1, cb * k));
+    }
+  }
+
+  // Alone lucine sull'albero
+  for (let i = 0; i < NCELL; i++) {
+    const lr = lightGrid[i * 3], lg = lightGrid[i * 3 + 1], lb = lightGrid[i * 3 + 2];
+    if (lr + lg + lb <= 0.02) continue;
+    if (chars[i]) {
+      cols[i * 3] = Math.min(1, cols[i * 3] + lr * 0.55);
+      cols[i * 3 + 1] = Math.min(1, cols[i * 3 + 1] + lg * 0.55);
+      cols[i * 3 + 2] = Math.min(1, cols[i * 3 + 2] + lb * 0.55);
+    } else if (lr + lg + lb > 0.25) {
+      setCell(i, 46, Math.min(1, lr * 0.65), Math.min(1, lg * 0.65), Math.min(1, lb * 0.65));
+    }
+  }
+
+  // 6. Babbo Natale + 5 renne + Rudolph in orbita 3D (arriva per ultimo da fuori schermo!)
+  drawSanta3D(S, t, yaw, qrMorph);
+
+  // 7. Stella a 5 punte nitide e simmetriche (campionata direttamente sulla griglia celle per punte affilate!)
+  if (t >= T_STAR && qrMorph < 0.72) {
+    const visS = Math.max(0, 1 - qrMorph / 0.72);
+    const ageS = t - T_STAR;
+    const dyS = (Y1 + 0.085 - PIVOT_Y) * flatten;
+    const tyc = dyS * CT, tzc = -dyS * ST;
+    const pr = D_CAM / Math.max(0.45, D_CAM - tzc);
+    const sc0 = COLS / 2, sr0 = ROW_C - tyc * pr * SCALE_Y;
+    const starZ = tzc + 0.06;
+    const grow = Math.min(1, ageS / 0.42);
+    const flash = Math.max(0, 1 - ageS / 1.3) ** 2;
+
+    // Raggio in pixel della stella a 5 punte (punta alta, 2 braccia laterali, 2 gambe con V nitida sotto!)
+    const Rpx = Math.max(36, Math.min(54, SCALE_Y * CH * 0.090)) * pr * grow;
+    const innerRatio = 0.37;
+    const p1x = innerRatio * Math.cos(TAU / 10), p1y = innerRatio * Math.sin(TAU / 10);
+    const sdx = p1x - 1, sdy = p1y;
+
+    if (ageS < 1.1) {
+      const ringR = 3.0 + ageS * 14, ringFade = (1 - ageS / 1.1) ** 1.5 * visS;
+      for (let k = 0; k < 28; k++) {
+        const ang = (TAU * k) / 28;
+        const c = Math.round(sc0 + Math.cos(ang) * ringR * 1.5);
+        const r = Math.round(sr0 + Math.sin(ang) * ringR * 0.9);
+        if (c >= 1 && c < COLS - 1 && r >= 1 && r < ROWS - 1 && starZ > zbuf[r * COLS + c]) {
+          setCell(r * COLS + c, k % 2 ? 42 : 43,
+            Math.min(1, starC[0] * 1.1 * ringFade), Math.min(1, starC[1] * 1.1 * ringFade), Math.min(1, starC[2] * 1.1 * ringFade));
+        }
+      }
+    }
+
+    // Raggi delicati esterni che partono oltre la sagoma della stella (senza coprire le 5 punte!)
+    const pulse = 0.86 + 0.14 * Math.sin(t * 3.1);
+    const rayScale = Math.max(0.75, Math.min(1.15, SCALE_Y / 62)) * pr;
+    const startHor = Math.ceil(Rpx / CW) + 1;
+    const startVer = Math.ceil(Rpx / CH) + 1;
+    const starRays = [
+      [ 1,  0, "-", 11, 1, startHor], [-1,  0, "-", 11, 1, startHor],
+      [ 0, -1, "|",  4, 1, startVer],
+      [ 1, -1, "/",  4, 1, Math.max(4, startVer - 1)], [-1, -1, "\\", 4, 1, Math.max(4, startVer - 1)],
+      [ 1,  1, "\\", 3, 1, Math.max(4, startVer - 1)], [-1,  1, "/",  3, 1, Math.max(4, startVer - 1)]
+    ];
+    for (const [dx, dy, ch, ln, step, startJ] of starRays) {
+      const L = Math.floor(ln * rayScale * pulse * grow);
+      for (let j = startJ; j < startJ + L; j += step) {
+        const c = Math.round(sc0 + dx * j), r = Math.round(sr0 + dy * j);
+        if (c < 1 || c >= COLS - 1 || r < 1 || r >= ROWS - 1) continue;
+        if (starZ <= zbuf[r * COLS + c]) continue;
+        const frac = (j - startJ) / Math.max(1, L);
+        const f = Math.max(0, (1 - frac) ** 0.9) * (0.88 + flash * 0.6) * visS;
+        let rayCode = ch.charCodeAt(0);
+        if (dx && !dy) rayCode = frac < 0.35 ? 45 : frac < 0.72 ? 58 : 46; // - : .
+        else if (frac > 0.65) rayCode = 46;
+        setCell(r * COLS + c, rayCode,
+          Math.min(1, (starC[0] * 0.92 + 0.12) * f),
+          Math.min(1, (starC[1] * 0.92 + 0.12) * f),
+          Math.min(1, (starC[2] * 0.92 + 0.12) * f));
+      }
+    }
+
+    // Aura scintillante attorno alla stella
+    for (let k = 0; k < 14; k++) {
+      const ang = k * 0.449 + t * 0.25;
+      const rad = (6.8 + (k % 3) * 2.6 + Math.sin(t * 2.3 + k) * 1.1) * pr;
+      const sc = Math.round(sc0 + Math.cos(ang) * rad * 1.45);
+      const sr = Math.round(sr0 + Math.sin(ang) * rad * 0.72);
+      if (sc < 1 || sc >= COLS - 1 || sr < 1 || sr >= ROWS - 1) continue;
+      const si = sr * COLS + sc;
+      if (chars[si] || starZ <= zbuf[si]) continue;
+      const tw = (0.35 + 0.65 * Math.sin(t * 5.0 + k * 2.3)) * grow * visS;
+      if (tw > 0.35) {
+        setCell(si, tw > 0.78 ? 43 : 46,
+          Math.min(1, (starC[0] * 0.8 + 0.2) * tw), Math.min(1, (starC[1] * 0.8 + 0.2) * tw), Math.min(1, (starC[2] * 0.8 + 0.2) * tw));
+      }
+    }
+
+    // Corpo della stella a 5 punte perfettamente simmetrica (campionamento supersampled 3x3 per cella)
+    if (Rpx > 3) {
+      const maxDC = Math.ceil(Rpx / CW) + 1;
+      const maxDR = Math.ceil(Rpx / CH) + 1;
+      const cCenter = Math.round(sc0), rCenter = Math.round(sr0);
+      for (let dr = -maxDR; dr <= maxDR; dr++) {
+        const r = rCenter + dr;
+        if (r < 1 || r >= ROWS - 1) continue;
+        for (let dc = -maxDC; dc <= maxDC; dc++) {
+          const c = cCenter + dc;
+          if (c < 1 || c >= COLS - 1) continue;
+          let hits = 0, radSum = 0;
+          for (let sy = -1; sy <= 1; sy++) {
+            for (let sx = -1; sx <= 1; sx++) {
+              const px = (dc + sx * 0.30) * CW / Rpx;
+              const py = -(dr + sy * 0.30) * CH / Rpx; // y su+
+              const rad = Math.hypot(px, py);
+              let phi = ((Math.atan2(py, px) - Math.PI / 2) % (TAU / 5) + TAU / 5) % (TAU / 5);
+              if (phi > TAU / 10) phi = TAU / 5 - phi;
+              const edge = sdy / (Math.cos(phi) * sdy - Math.sin(phi) * sdx);
+              if (rad <= edge) {
+                hits++;
+                radSum += rad / Math.max(0.01, edge);
+              }
+            }
+          }
+          const cov = hits / 9;
+          if (cov < 0.34) continue;
+          const ci = r * COLS + c;
+          if (starZ <= zbuf[ci]) continue;
+          zbuf[ci] = starZ;
+          const avgRad = radSum / hits;
+          const core = Math.max(0, 1 - avgRad);
+          const code = core > 0.50 ? 64 : cov > 0.72 ? 35 : cov > 0.48 ? 42 : 43; // @ # * +
+          const wh = Math.min(1, core * 0.76 + flash * 0.75);
+          const lum = (0.76 + 0.24 * cov) * visS;
+          setCell(ci, code,
+            Math.min(1, (starC[0] * (1 - wh) + wh) * lum),
+            Math.min(1, (starC[1] * (1 - wh) + wh) * lum),
+            Math.min(1, (starC[2] * (1 - wh) + wh) * lum));
+        }
+      }
+    }
+  }
+
+  // 8. Neve leggera in primo piano solo nel cielo (lascia il terreno pulito senza neve!)
+  for (const f of FLAKES) {
+    if (f[4] !== 2) continue;
+    const r = Math.floor((f[1] + f[2] * t) % Math.max(12, HORIZON_ROW - 1));
+    const sway = 1.6 * Math.sin(t * 0.85 + f[3] * TAU);
+    const c = Math.floor(((f[0] + sway) % COLS + COLS) % COLS);
+    const tw = (0.58 + 0.38 * (0.5 + 0.5 * Math.sin(t * 2.8 + f[3] * 30))) * (1 - qrMorph * 0.55);
+    const ch = f[3] > 0.72 ? 42 : f[3] > 0.35 ? 43 : 111;
+    setCell(r * COLS + c, ch, 0.90 * tw, 0.95 * tw, 1.0 * tw);
+  }
+
+  // 9. Fuochi d'artificio ASCII
+  drawBursts(t);
+
+  // 10. Scritta "Buon Natale" continua in corsivo a lucine intermittenti
+  drawCursiveSign(SIGN, t, qrMorph);
+
+  // 11. Telemetria discreta in stile ASCII (basso a sinistra + timer in alto a destra)
+  let letters = 0;
+  for (let i = 0; i < NCELL; i++) if (chars[i]) letters++;
+  const deg = (((a * 180 / Math.PI) % 360) + 360) % 360;
+  drawAsciiHud(t, { deg, lights: lights >> 1, letters }, qrMorph);
+}
+
+// ---- Atlante ASCII & composizione ----
+function makeAtlas() {
+  const cv = document.createElement("canvas");
+  cv.width = CW * 128; cv.height = CH;
+  const g = cv.getContext("2d");
+  g.fillStyle = "#fff";
+  g.font = `bold ${FONT_PX}px Consolas, Menlo, "DejaVu Sans Mono", monospace`;
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  for (let code = 33; code < 127; code++) {
+    g.fillText(String.fromCharCode(code), code * CW + CW / 2, CH / 2 + 0.5);
+  }
+  const d = g.getImageData(0, 0, CW * 128, CH).data;
+  const atlas = new Uint8Array(128 * CW * CH);
+  for (let code = 0; code < 128; code++) {
+    for (let y = 0; y < CH; y++) for (let x = 0; x < CW; x++) {
+      atlas[(code * CH + y) * CW + x] = d[(y * CW * 128 + code * CW + x) * 4 + 3];
+    }
+  }
+  return atlas;
+}
+
+function compose(imgData, atlas) {
+  const W = COLS * CW;
+  const px = new Uint32Array(imgData.data.buffer);
+  const BG = [5, 7, 15];
+  px.fill((255 << 24) | (BG[2] << 16) | (BG[1] << 8) | BG[0]);
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const i = r * COLS + c, code = chars[i];
+      if (!code) continue;
+      const R = cols[i * 3] * 255, Gv = cols[i * 3 + 1] * 255, B = cols[i * 3 + 2] * 255;
+      const base = code * CH * CW;
+      for (let y = 0; y < CH; y++) {
+        const row = (r * CH + y) * W + c * CW;
+        for (let x = 0; x < CW; x++) {
+          const al = atlas[base + y * CW + x];
+          if (!al) continue;
+          const f = al / 255;
+          const rr = Math.min(255, (BG[0] + R * f) | 0);
+          const gg = Math.min(255, (BG[1] + Gv * f) | 0);
+          const bb = Math.min(255, (BG[2] + B * f) | 0);
+          px[row + x] = (255 << 24) | (bb << 16) | (gg << 8) | rr;
+        }
+      }
+    }
+  }
+}
+
+// ---- Overlay QR Code scansionabile in stile albero ASCII (appare durante qrMorph -> 1, logica Reel 2!) ----
+// Ogni modulo scuro e' riempito con aghi ASCII nel colore Foglie (scurito quanto serve per contrasto > 8:1),
+// i 3 centri finder ospitano i 3 pacchi regalo colorati, e la quiet-zone bianca innevata garantisce scansione istantanea!
+function drawQrTopDownOverlay(targetCtx, W, H, qrMorph, nowT) {
+  if (!curQR || qrMorph < 0.62) return;
+  const alpha = Math.min(1, (qrMorph - 0.62) / 0.34);
+  const S = curQR.size;
+  const quiet = 3;
+  const totalMods = S + quiet * 2;
+  const maxBox = Math.min(W * 0.78, H * 0.68, 560);
+  const modPx = Math.max(4, Math.floor(maxBox / totalMods));
+  const boxPx = totalMods * modPx;
+  const ox = Math.floor((W - boxPx) / 2);
+  const oy = Math.floor((H - boxPx) / 2);
+
+  // Calcola un colore Foglie garantito scuro/leggibile per scanner QR (luminanza <= 0.28)
+  const lc = themeRGB.leaf;
+  const lum = 0.299 * lc[0] + 0.587 * lc[1] + 0.114 * lc[2];
+  const darken = lum > 0.28 ? 0.28 / Math.max(0.01, lum) : 1.0;
+  const mr0 = Math.round(lc[0] * darken * 255);
+  const mg0 = Math.round(lc[1] * darken * 255);
+  const mb0 = Math.round(lc[2] * darken * 255);
+  const darkLeafCss = `rgb(${mr0},${mg0},${mb0})`;
+  const brightLeafCss = `rgb(${Math.min(255, Math.round(lc[0] * 175))},${Math.min(255, Math.round(lc[1] * 175))},${Math.min(255, Math.round(lc[2] * 175))})`;
+  const garCss = `rgb(${Math.round(themeRGB.garland[0]*255)},${Math.round(themeRGB.garland[1]*255)},${Math.round(themeRGB.garland[2]*255)})`;
+  const starCss = `rgb(${Math.round(themeRGB.star[0]*255)},${Math.round(themeRGB.star[1]*255)},${Math.round(themeRGB.star[2]*255)})`;
+
+  targetCtx.save();
+  targetCtx.globalAlpha = alpha;
+
+  // Scala lievemente durante la transizione morphing
+  const sc = 0.84 + 0.16 * alpha;
+  targetCtx.translate(W / 2, H / 2);
+  targetCtx.scale(sc, sc);
+  targetCtx.translate(-W / 2, -H / 2);
+
+  // Ombra morbida e bordo natalizio rosso/oro (richiamo elegante al Reel 2)
+  targetCtx.shadowColor = "rgba(0, 0, 0, 0.72)";
+  targetCtx.shadowBlur = 32;
+  targetCtx.fillStyle = "#b81d2c";
+  targetCtx.fillRect(ox - 5, oy - 5, boxPx + 10, boxPx + 10);
+  targetCtx.shadowBlur = 0;
+
+  // Quiet-zone neve bianca ad altissimo contrasto (indispensabile per scansione immediata!)
+  targetCtx.fillStyle = "#f5f8fd";
+  targetCtx.fillRect(ox, oy, boxPx, boxPx);
+
+  // Disegna i moduli del QR Code
+  const asciiChars = "#%@*";
+  const fontSz = Math.max(7, Math.floor(modPx * 0.92));
+  targetCtx.font = `bold ${fontSz}px Consolas, Menlo, monospace`;
+  targetCtx.textAlign = "center";
+  targetCtx.textBaseline = "middle";
+
+  const finderCenterColor = (r, c) => {
+    if (r >= 2 && r <= 4 && c >= 2 && c <= 4) return "#8a1120";             // regalo rosso scuro (alto-sx)
+    if (r >= 2 && r <= 4 && c >= S - 5 && c <= S - 3) return "#162d7a";     // regalo blu scuro (alto-dx)
+    if (r >= S - 5 && r <= S - 3 && c >= 2 && c <= 4) return "#6b1548";     // regalo prugna scuro (basso-sx)
+    return null;
+  };
+
+  for (let r = 0; r < S; r++) {
+    for (let c = 0; c < S; c++) {
+      if (!curQR.modules[r][c]) continue;
+      const x = ox + (c + quiet) * modPx;
+      const y = oy + (r + quiet) * modPx;
+      const fc = finderCenterColor(r, c);
+
+      // Sfondo scuro pieno del modulo (garantisce lettura QR al 100%)
+      targetCtx.fillStyle = fc || darkLeafCss;
+      targetCtx.fillRect(x, y, modPx, modPx);
+
+      // Texture glifo ASCII natalizio incisa dentro il modulo scuro
+      if (modPx >= 8) {
+        const h = (r * 31 + c * 17) & 3;
+        const tw = Math.sin(nowT * 3.5 + r * 1.9 + c * 2.7);
+        if (fc && r % 3 === 0 && c % 3 === 0) {
+          targetCtx.fillStyle = garCss;
+          targetCtx.fillText("+", x + modPx / 2, y + modPx / 2 + 0.5);
+        } else if (!fc && tw > 0.96) {
+          targetCtx.fillStyle = (r + c) % 2 === 0 ? garCss : starCss;
+          targetCtx.fillText("*", x + modPx / 2, y + modPx / 2 + 0.5);
+        } else {
+          targetCtx.fillStyle = fc ? "rgba(255,220,160,0.34)" : brightLeafCss;
+          targetCtx.fillText(asciiChars[h], x + modPx / 2, y + modPx / 2 + 0.5);
+        }
+      }
+    }
+  }
+
+  // Piccola etichetta ASCII centrata sotto il bordo della piastra QR
+  targetCtx.font = `bold 11px Consolas, Menlo, monospace`;
+  targetCtx.fillStyle = "#ffd45a";
+  targetCtx.fillText("[ * INQUADRA IL QR CON LA FOTOCAMERA * ]", W / 2, oy + boxPx + 22);
+  targetCtx.restore();
+}
+
+// Esporta QR PNG 1024x1024 ad altissima definizione (100% scansionabile!)
+function exportQrPng() {
+  const cv = document.createElement("canvas");
+  cv.width = 1024; cv.height = 1024;
+  const g = cv.getContext("2d");
+  g.fillStyle = "#05070f";
+  g.fillRect(0, 0, 1024, 1024);
+  drawQrTopDownOverlay(g, 1024, 1024, 1.0, t);
+  const a = document.createElement("a");
+  a.download = "buon_natale_qr_ascii.png";
+  a.href = cv.toDataURL("image/png");
+  a.click();
+}
+
+// ---- UI Colori ASCII & Condivisione ----
+const SWATCHES = {
+  leaf: [
+    ["Abete",   "#22b562"],
+    ["Frost",   "#38b8e8"],
+    ["Notte",   "#3468e8"],
+    ["Candy",   "#e86aa8"],
+    ["Oro",     "#d8a432"],
+    ["Viola",   "#9258e8"]
+  ],
+  garland: [
+    ["Oro",     "#ffcc44"],
+    ["Argento", "#dce8ff"],
+    ["Rubino",  "#f03448"],
+    ["Ghiaccio","#4de6ff"],
+    ["Rosa",    "#ff78c4"],
+    ["Smeraldo","#42e68a"]
+  ],
+  star: [
+    ["Oro",     "#ffd84d"],
+    ["Bianco",  "#f4f8ff"],
+    ["Ciano",   "#5eeeff"],
+    ["Rosa",    "#ff70b8"],
+    ["Rubino",  "#ff4252"],
+    ["Smeraldo","#52f29c"]
+  ]
+};
+
+const PRESETS = [
+  { name: "Classico", leaf: "#22b562", garland: "#ffcc44", star: "#ffd84d" },
+  { name: "Frost",    leaf: "#38b8e8", garland: "#dce8ff", star: "#f4f8ff" },
+  { name: "Candy",    leaf: "#e86aa8", garland: "#ffd8f0", star: "#ffd84d" },
+  { name: "Oro",      leaf: "#3468e8", garland: "#ffcc44", star: "#ffd84d" },
+  { name: "Aurora",   leaf: "#20c49a", garland: "#ff78c4", star: "#5eeeff" }
+];
+
+const pickerEls = {}, swatchContainers = {};
+
+function getShareUrl() {
+  const inp = document.getElementById("qrBaseUrl");
+  const customBase = inp ? inp.value.trim() : "";
+  const params = `l=${theme.leaf.slice(1)}&g=${theme.garland.slice(1)}&s=${theme.star.slice(1)}`;
+  const raw = customBase || location.href;
+  const base = raw.split("#")[0].split("?")[0];
+  return `${base}?${params}`;
+}
+
+function setStatus(msg) {
+  const el = document.getElementById("studioStatus");
+  if (el) el.textContent = msg;
+}
+
+function buildStudioUI() {
+  const map = [["leaf", "swLeaf"], ["garland", "swGarland"], ["star", "swStar"]];
+  for (const [key, boxId] of map) {
+    const box = document.getElementById(boxId);
+    swatchContainers[key] = box;
+    SWATCHES[key].forEach(([label, hex]) => {
+      const btn = document.createElement("button");
+      btn.className = "swatch";
+      btn.style.color = hex;
+      btn.textContent = "[#]";
+      btn.title = label;
+      btn.dataset.hex = hex.toLowerCase();
+      btn.addEventListener("click", () => setThemeColor(key, hex));
+      box.appendChild(btn);
+    });
+    const wrap = document.createElement("label");
+    wrap.className = "picker-wrap";
+    wrap.title = "Scegli colore libero";
+    const inp = document.createElement("input");
+    inp.type = "color";
+    inp.value = theme[key];
+    inp.addEventListener("input", () => setThemeColor(key, inp.value));
+    const txt = document.createElement("span");
+    txt.textContent = "HEX";
+    wrap.appendChild(inp);
+    wrap.appendChild(txt);
+    box.appendChild(wrap);
+    pickerEls[key] = inp;
+  }
+
+  const pr = document.getElementById("presetRow");
+  PRESETS.forEach(p => {
+    const b = document.createElement("button");
+    b.className = "pbtn";
+    b.textContent = `[${p.name}]`;
+    b.addEventListener("click", () => {
+      theme.leaf = p.leaf; theme.garland = p.garland; theme.star = p.star;
+      syncThemeRGB();
+      saveColorsToUrl();
+      refreshStudioUI();
+      rebuildQRData();
+    });
+    pr.appendChild(b);
+  });
+
+  // Mostra l'URL corrente se gia' hostato (es. su Vercel)
+  const urlInp = document.getElementById("qrBaseUrl");
+  if (location.protocol === "http:" || location.protocol === "https:") {
+    urlInp.value = location.origin + location.pathname;
+  }
+  refreshStudioUI();
+}
+
+function setThemeColor(key, hex) {
+  theme[key] = cleanHex(hex, DEFAULTS[key]);
+  syncThemeRGB();
+  saveColorsToUrl();
+  refreshStudioUI();
+  rebuildQRData();
+}
+
+function refreshStudioUI() {
+  document.getElementById("hexLeaf").textContent = theme.leaf.toUpperCase();
+  document.getElementById("hexGarland").textContent = theme.garland.toUpperCase();
+  document.getElementById("hexStar").textContent = theme.star.toUpperCase();
+  for (const key of ["leaf", "garland", "star"]) {
+    if (pickerEls[key]) pickerEls[key].value = theme[key];
+    const box = swatchContainers[key];
+    if (box) {
+      box.querySelectorAll(".swatch").forEach(el => {
+        el.classList.toggle("active", el.dataset.hex === theme[key].toLowerCase());
+      });
+    }
+  }
+}
+
+// ---- Avvio & ciclo principale ----
+const canvas = document.getElementById("c"), ctx = canvas.getContext("2d");
+const studioPanel = document.getElementById("studioPanel");
+const btnStudio = document.getElementById("btnStudio");
+const btnQrMode = document.getElementById("btnQrMode");
+const btnToggleQrInner = document.getElementById("btnToggleQrInner");
+const btnPause = document.getElementById("btnPause");
+const hintPill = document.getElementById("hintPill");
+
+loadColorsFromUrl();
+const S3D = buildTree3D();
+const ATLAS = makeAtlas();
+buildStudioUI();
+rebuildQRData();
+resizeScene();
+
+let t = 0, last = null, paused = false;
+let userYaw = 0, userTilt = 0, lastInteractMs = 0, returningHome = false;
+let qrTarget = 0, qrMorph = 0; // 0 = Albero 3D, 1 = Vista Top-Down QR Code (come Reel 2!)
+let dragging = false, dragX = 0, dragY = 0, moved = false;
+
+const QS = new URLSearchParams(location.search);
+if (QS.has("t")) { t = +QS.get("t"); paused = true; }
+if (QS.has("tilt")) { userTilt = +QS.get("tilt"); lastInteractMs = performance.now(); }
+if (QS.has("yaw"))  { userYaw = +QS.get("yaw");   lastInteractMs = performance.now(); }
+if (QS.get("panel") === "colors") { studioPanel.classList.add("open"); btnStudio.classList.add("active"); }
+if (QS.has("qr")) {
+  qrTarget = +QS.get("qr");
+  qrMorph = qrTarget; // per test/screenshot immediato su ?qr=1 o ?qr=0.5
+}
+btnPause.textContent = paused ? "[>]" : "[||]";
+updateQrButtons();
+
+function updateQrButtons() {
+  const isQr = qrTarget > 0.5;
+  btnQrMode.textContent = isQr ? "[* ALBERO]" : "[# QR]";
+  btnQrMode.classList.toggle("active", isQr);
+  btnToggleQrInner.textContent = isQr ? "[TORNA ALL'ALBERO]" : "[VISTA QR 3D]";
+  hintPill.classList.toggle("visible", isQr);
+}
+
+function toggleQrMode() {
+  qrTarget = qrTarget > 0.5 ? 0 : 1;
+  if (qrTarget > 0.5) rebuildQRData();
+  updateQrButtons();
+}
+
+function render(now) {
+  let dt = 0.016;
+  if (last !== null) {
+    dt = Math.min(0.1, (now - last) / 1000);
+    if (!paused) t += dt;
+  }
+  last = now;
+
+  // Ritorno morbido alla posizione iniziale dopo 12 secondi di inattivita' (cammino angolare piu' breve!)
+  if (!dragging && qrTarget < 0.5 && (Math.abs(userTilt) > 0.0005 || Math.abs(userYaw) > 0.0005)) {
+    const idleSec = (now - lastInteractMs) / 1000;
+    if (idleSec >= IDLE_RESET_SEC) {
+      if (!returningHome) {
+        userTilt = wrapAngle(userTilt);
+        userYaw  = wrapAngle(userYaw);
+        returningHome = true;
+      }
+      const damp = Math.exp(-dt * 2.4);
+      userTilt *= damp;
+      userYaw  *= damp;
+      if (Math.abs(userTilt) < 0.001) userTilt = 0;
+      if (Math.abs(userYaw)  < 0.001) userYaw  = 0;
+      if (userTilt === 0 && userYaw === 0) returningHome = false;
+    }
+  }
+
+  // Transizione fluida 3D Albero <-> QR Code (anche se in pausa!)
+  const speed = 2.6;
+  if (qrMorph < qrTarget) qrMorph = Math.min(qrTarget, qrMorph + dt * speed);
+  else if (qrMorph > qrTarget) qrMorph = Math.max(qrTarget, qrMorph - dt * speed);
+  const easedQr = qrMorph * qrMorph * (3 - 2 * qrMorph);
+
+  // Camera tilt & centratura fluida: rotazione 360° libera in vista albero, 90° top-down in vista QR!
+  const targetTilt = (BASE_TILT + userTilt) * (1 - easedQr) + 1.50 * easedQr;
+  curTilt = targetTilt;
+  CT = Math.cos(curTilt);
+  ST = Math.sin(curTilt);
+  ROW_C = BASE_ROW_C * (1 - easedQr) + (ROWS * 0.5) * easedQr;
+
+  frame(S3D, t, userYaw, easedQr);
+  compose(img, ATLAS);
+  sctx.putImageData(img, 0, 0);
+
+  gctx.clearRect(0, 0, glow.width, glow.height);
+  gctx.filter = "blur(3px)";
+  gctx.drawImage(scene, 0, 0, glow.width, glow.height);
+  gctx.filter = "none";
+
+  ctx.drawImage(scene, 0, 0);
+  ctx.globalCompositeOperation = "lighter";
+  ctx.globalAlpha = 0.36 * (1 - easedQr * 0.5);
+  ctx.drawImage(glow, 0, 0, scene.width, scene.height);
+  ctx.globalCompositeOperation = "source-over";
+  ctx.globalAlpha = 1;
+
+  // Sovrapposizione finale QR Code scansionabile in stile ASCII durante la vista QR
+  drawQrTopDownOverlay(ctx, scene.width, scene.height, easedQr, t);
+
+  requestAnimationFrame(render);
+}
+
+// Controlli
+function togglePause() {
+  paused = !paused;
+  btnPause.textContent = paused ? "[>]" : "[||]";
+}
+function replayScene() {
+  t = 0; userYaw = 0; userTilt = 0; qrTarget = 0; bursts.length = 0;
+  updateQrButtons();
+  if (paused) togglePause();
+}
+function savePng() {
+  const a = document.createElement("a");
+  a.download = qrTarget > 0.5 ? "buon_natale_qr_ascii.png" : "buon_natale_ascii.png";
+  a.href = canvas.toDataURL("image/png");
+  a.click();
+  setStatus("PNG salvato!");
+}
+
+btnQrMode.addEventListener("click", toggleQrMode);
+btnToggleQrInner.addEventListener("click", toggleQrMode);
+hintPill.addEventListener("click", toggleQrMode);
+
+btnStudio.addEventListener("click", () => {
+  const open = studioPanel.classList.toggle("open");
+  btnStudio.classList.toggle("active", open);
+});
+btnPause.addEventListener("click", togglePause);
+document.getElementById("btnReplay").addEventListener("click", replayScene);
+document.getElementById("btnFire").addEventListener("click", () => {
+  spawnBurst(Math.round(COLS * (0.20 + Math.random() * 0.60)), Math.round(ROWS * (0.14 + Math.random() * 0.24)));
+});
+document.getElementById("btnSaveQuick").addEventListener("click", savePng);
+document.getElementById("btnHide").addEventListener("click", () => document.body.classList.toggle("clean-ui"));
+document.getElementById("btnSavePng").addEventListener("click", savePng);
+document.getElementById("btnSaveQr").addEventListener("click", () => { exportQrPng(); setStatus("QR PNG 1024px salvato!"); });
+document.getElementById("qrBaseUrl").addEventListener("input", rebuildQRData);
+document.getElementById("btnCopyUrl").addEventListener("click", async () => {
+  const url = getShareUrl();
+  try {
+    await navigator.clipboard.writeText(url);
+    setStatus("Link con colori copiato!");
+  } catch (_) {
+    const inp = document.getElementById("qrBaseUrl");
+    inp.value = url; inp.select();
+    setStatus("Link selezionato: premi Ctrl+C.");
+  }
+});
+
+addEventListener("keydown", e => {
+  if (document.activeElement && document.activeElement.tagName === "INPUT") return;
+  if (e.code === "Space")  { togglePause(); e.preventDefault(); }
+  if (e.code === "KeyR")   replayScene();
+  if (e.code === "KeyS")   savePng();
+  if (e.code === "KeyQ")   toggleQrMode();
+  if (e.code === "KeyC")   btnStudio.click();
+  if (e.code === "KeyH")   document.getElementById("btnHide").click();
+  if (e.code === "KeyF")   spawnBurst(Math.round(COLS * (0.20 + Math.random() * 0.60)), Math.round(ROWS * (0.14 + Math.random() * 0.24)));
+  if (e.code === "Escape") { studioPanel.classList.remove("open"); btnStudio.classList.remove("active"); if (qrTarget > 0.5) toggleQrMode(); }
+});
+
+// Interazione mouse/touch sul canvas:
+// - Trascina in qualsiasi direzione per ruotare COMPLETAMENTE a 360° il modello 3D
+// - Dopo 12s di inattivita' torna dolcemente alla posizione iniziale
+// - Click in modalita' QR torna all'albero; click nel cielo lancia fuochi ASCII
+canvas.addEventListener("pointerdown", e => {
+  dragging = true; moved = false; returningHome = false;
+  dragX = e.clientX; dragY = e.clientY;
+  lastInteractMs = performance.now();
+  canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener("pointermove", e => {
+  if (!dragging) return;
+  const dx = e.clientX - dragX, dy = e.clientY - dragY;
+  if (Math.abs(dx) > 3 || Math.abs(dy) > 3) moved = true;
+  if (qrTarget < 0.5) {
+    // Inverti lo yaw orizzontale se il modello e' capovolto cosi' il trascinamento resta sempre intuitivo!
+    const flipSign = Math.cos(BASE_TILT + userTilt) < 0 ? -1 : 1;
+    userYaw  += dx * 0.0085 * flipSign;
+    userTilt -= dy * 0.0085; // NESSUN LIMITE: trascina giu' per guardare dall'alto, su per guardare da sotto!
+    lastInteractMs = performance.now();
+    returningHome = false;
+  }
+  dragX = e.clientX; dragY = e.clientY;
+});
+canvas.addEventListener("pointerup", e => {
+  if (moved) lastInteractMs = performance.now();
+  if (!moved) {
+    if (qrTarget > 0.5) {
+      toggleQrMode();
+    } else {
+      const rect = canvas.getBoundingClientRect();
+      const col = Math.round(((e.clientX - rect.left) / rect.width) * COLS);
+      const row = Math.round(((e.clientY - rect.top) / rect.height) * ROWS);
+      spawnBurst(Math.max(8, Math.min(COLS - 8, col)), Math.max(6, Math.min(ROWS - 12, row)));
+    }
+  }
+  dragging = false;
+});
+canvas.addEventListener("pointercancel", () => { dragging = false; });
+
+let resizeTimer = null;
+addEventListener("resize", () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(resizeScene, 70);
+});
+
+requestAnimationFrame(render);
+</script>
+</body>
+</html>
