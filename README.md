@@ -3,14 +3,14 @@
 Cartolina natalizia interattiva 100% in stile ASCII 3D, full-screen e responsive, senza dipendenze esterne.
 
 ## Funzionalità
-- **Albero di Natale 3D in ASCII** con rotazione libera a 360° in tutte le direzioni e ritorno automatico alla posizione iniziale dopo 7 secondi di inattività.
+- **Albero di Natale 3D in ASCII** con stella 3D sfaccettata integrata sulla cima, rotazione orizzontale a 360° con inclinazione verticale controllata e ritorno automatico alla posizione iniziale dopo 7 secondi di inattività.
 - **Babbo Natale con 5 renne + Rudolph** dal naso rosso luminoso e briglie dorate che entra da fuori schermo in orbita 3D, accendendo al suo passaggio la scritta corsiva **"Buon Natale"** con lucine fisse a intermittenza.
 - **Sfondo invernale ASCII**: aurora boreale, luna crescente luminosa, montagne innevate e villaggio alpino con finestre illuminate e fumo dai camini.
 - **Personalizzazione colori live** (`[* COLORI]` / `C`) per **Foglie**, **Festone** e **Stella**, sincronizzati automaticamente nei parametri URL (`?l=...&g=...&s=...`).
 - **Morphing 3D Albero ↔ QR Code** (`[# QR]` / `Q`): trasforma l'albero in un QR Code ISO/IEC 18004 scansionabile nel colore scelto, con copia link e download PNG ad alta risoluzione.
 
 ## Comandi
-- **Trascina**: ruota a 360° l'albero 3D
+- **Trascina**: ruota a 360° in orizzontale e inclina l'albero 3D entro angoli naturali
 - **Click nel cielo / `F`**: fuochi d'artificio ASCII
 - **`C`**: pannello colori & condivisione
 - **`Q`**: vista QR Code 3D / torna all'albero

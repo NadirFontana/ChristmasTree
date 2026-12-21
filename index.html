@@ -323,15 +323,21 @@ const CREAM  = [0.94, 0.91, 0.86];
 const RAMP = " .,:;-=+*#%@";
 const GAR  = "~=-+*=-~";
 
-// Geometria 3D con pivot al centro verticale dell'albero (rotazione completa 360° in ogni direzione!)
+// Geometria 3D con pivot al centro verticale dell'albero (rotazione 360° orizzontale, inclinazione controllata)
 const Y0 = 0.0, Y1 = 1.0, GROUND = -0.10;
+const STAR_CY = 1.068, STAR_R = 0.124, STAR_RIN = 0.124 * 0.315, STAR_THICK = 0.032;
 const QR_HALF = 0.54; // semilato della piattaforma QR 3D durante la vista QR
 const PIVOT_Y = 0.44, D_CAM = 3.4, BASE_TILT = 0.08;
+const MIN_TILT = -0.78, MAX_TILT = 0.52; // da ~-45° (dall'alto) a ~+30° (dal basso): elegante e mai capovolto
 const IDLE_RESET_SEC = 7.0; // dopo 7 secondi di inattivita' torna dolcemente alla posizione iniziale
 let curTilt = BASE_TILT, CT = Math.cos(BASE_TILT), ST = Math.sin(BASE_TILT);
 let BASE_ROW_C = 64, HORIZON_ROW = 76;
 const LIGHT = norm3([-0.55, 0.68, 0.52]);
 const RIM   = norm3([0.75, 0.25, -0.55]);
+
+function clampUserTilt(ut) {
+  return Math.max(MIN_TILT - BASE_TILT, Math.min(MAX_TILT - BASE_TILT, ut));
+}
 
 // ---- Stato colori personalizzabili (foglie, festone, stella) ----
 const DEFAULTS = { leaf: "#22b562", garland: "#ffcc44", star: "#ffd84d" };
@@ -400,8 +406,8 @@ function norm3(v) {
 
 function envelope(y) {
   const f = Math.min(1, Math.max(0, (y - Y0) / (Y1 - Y0)));
-  const base = 0.030 + 0.390 * (1 - f) ** 1.02;
-  const scallop = 1 + 0.075 * Math.sin(f * Math.PI * 11) * (1 - f * 0.65);
+  const base = 0.012 + 0.408 * (1 - f) ** 1.04;
+  const scallop = 1 + 0.075 * Math.sin(f * Math.PI * 11) * (1 - f * 0.72);
   return base * scallop;
 }
 
@@ -625,10 +631,10 @@ function add(p, n, c, t0, kind = 0, ctr = null, ph = 0) {
 function buildTree3D() {
   const R = rng(1225), tips = [];
 
-  // 1. Chioma ricca a 26 palchi
+  // 1. Chioma ricca a 26 palchi fino alla punta dell'albero (collegata direttamente alla base della stella!)
   for (let i = 0; i < 26; i++) {
     const u = i / 25;
-    const y = Y0 + 0.02 + (Y1 - 0.055 - Y0) * u;
+    const y = Y0 + 0.02 + (Y1 - 0.036 - Y0) * u;
     const rad = envelope(y);
     const nb = Math.floor(8 + 11 * (1 - u));
     for (let b = 0; b < nb; b++) {
@@ -654,9 +660,21 @@ function buildTree3D() {
     }
   }
 
+  // 1b. Cima apicale sottile che entra dolcemente sotto l'incavo a V della stella (zero spazio vuoto, punte inferiori libere!)
+  for (let k = 0; k < 280; k++) {
+    const u = R();
+    const y = 0.940 + u * 0.052; // punta affusolata fino a 0.992
+    const rad = (0.024 * (1 - u * 0.85)) * Math.sqrt(R());
+    const a = R() * TAU;
+    const tone = 0.46 + 0.54 * u;
+    add([Math.cos(a) * rad, y, Math.sin(a) * rad],
+        [Math.cos(a) * 0.6, 0.8, Math.sin(a) * 0.6],
+        [tone, tone, tone], T_GROW[1] - 0.15 + u * 0.15, 0, null, R());
+  }
+
   // 2. Cono interno scuro
   for (let k = 0; k < 11000; k++) {
-    const y = Y0 + (Y1 - 0.06 - Y0) * R(), phi = R() * TAU, r = 0.60 * envelope(y);
+    const y = Y0 + (Y1 - 0.042 - Y0) * R(), phi = R() * TAU, r = 0.60 * envelope(y);
     add([Math.cos(phi) * r, y, Math.sin(phi) * r], [Math.cos(phi), 0.25, Math.sin(phi)],
         [0.26, 0.26, 0.26], T_GROW[0] + (T_GROW[1] - T_GROW[0]) * (y - Y0) / (Y1 - Y0), 0);
   }
@@ -750,20 +768,46 @@ function buildTree3D() {
     for (const s of bowPts) put([s[0] * 0.028, hh + 0.013 + s[1] * 0.015, s[2] * 0.022], s, rib, true);
   });
 
-  // 7. Stella a 5 punte (proporzione aurea)
-  const star = [];
-  const innerR = 0.382;
-  const p1x = innerR * Math.cos(TAU / 10), p1y = innerR * Math.sin(TAU / 10);
-  const sdx = p1x - 1, sdy = p1y;
-  for (let gy = -24; gy <= 24; gy++) {
-    for (let gx = -24; gx <= 24; gx++) {
-      const x = gx / 24, y = gy / 24, rad = Math.hypot(x, y);
-      let phi = ((Math.atan2(y, x) - Math.PI / 2) % (TAU / 5) + TAU / 5) % (TAU / 5);
-      if (phi > TAU / 10) phi = TAU / 5 - phi;
-      const edge = sdy / (Math.cos(phi) * sdy - Math.sin(phi) * sdx);
-      if (rad <= edge) star.push([x * 0.058, y * 0.058, rad / Math.max(0.01, edge)]);
+  // 7. Stella 3D sfaccettata a 5 punte (bipiramide a 20 facce + supporto dorato innestato sulla cima dell'albero!)
+  const starVerts = [
+    [0, 0,  STAR_THICK], // 0: punta centrale anteriore
+    [0, 0, -STAR_THICK]  // 1: punta centrale posteriore
+  ];
+  for (let k = 0; k < 10; k++) {
+    const ang = Math.PI / 2 + (k * TAU) / 10;
+    const rad = (k % 2 === 0) ? STAR_R : STAR_RIN;
+    starVerts.push([Math.cos(ang) * rad, Math.sin(ang) * rad, 0]);
+  }
+  const starFaces = [];
+  const pushFace = (i0, i1, i2) => {
+    const v0 = starVerts[i0], v1 = starVerts[i1], v2 = starVerts[i2];
+    const e1 = [v1[0] - v0[0], v1[1] - v0[1], v1[2] - v0[2]];
+    const e2 = [v2[0] - v0[0], v2[1] - v0[1], v2[2] - v0[2]];
+    const n = norm3([
+      e1[1] * e2[2] - e1[2] * e2[1],
+      e1[2] * e2[0] - e1[0] * e2[2],
+      e1[0] * e2[1] - e1[1] * e2[0]
+    ]);
+    starFaces.push({ i0, i1, i2, n });
+  };
+  for (let k = 0; k < 10; k++) {
+    const aIdx = 2 + k;
+    const bIdx = 2 + ((k + 1) % 10);
+    pushFace(0, aIdx, bIdx); // 10 facce anteriori
+    pushFace(1, bIdx, aIdx); // 10 facce posteriori
+  }
+  // Collare/puntale 3D dorato che fissa fisicamente la stella alla cima dell'albero (y = 0.976 .. 1.032)
+  const starStem = [];
+  for (let i = 0; i < 18; i++) {
+    const u = i / 17;
+    const wy = 0.976 + u * 0.056;
+    const rr = 0.011 * (1 - u * 0.38);
+    for (let j = 0; j < 14; j++) {
+      const a = (TAU * j) / 14 + u * 0.6;
+      starStem.push([Math.cos(a) * rr, wy, Math.sin(a) * rr, Math.cos(a), 0.2, Math.sin(a)]);
     }
   }
+  const star = { verts: starVerts, faces: starFaces, stem: starStem };
 
   // 8. Modelli 3D separati per la Slitta di Babbo Natale e per la Renna (cosi' il treno di 5 renne + Rudolph curva lungo la traiettoria 3D!)
   // Ogni punto: [lx, ly, lz, r, g, b, kindS, ph]
@@ -1392,9 +1436,9 @@ function resizeScene() {
   zbuf  = new Float32Array(NCELL);
   lightGrid = new Float32Array(NCELL * 3);
 
-  STAR_ROW = Math.round(ROWS * (aspect >= 1.15 ? 0.270 : 0.285));
+  STAR_ROW = Math.round(ROWS * (aspect >= 1.15 ? 0.255 : 0.270));
   BASE_ROW = Math.round(ROWS * (aspect >= 1.15 ? 0.875 : 0.860));
-  const pTop = projY(1.055, BASE_TILT), pBot = projY(GROUND, BASE_TILT);
+  const pTop = projY(1.155, BASE_TILT), pBot = projY(GROUND, BASE_TILT);
   SCALE_Y = (BASE_ROW - STAR_ROW) / Math.max(0.1, pTop - pBot);
   SCALE_X = SCALE_Y * CH / CW;
   BASE_ROW_C = STAR_ROW + pTop * SCALE_Y;
@@ -1925,8 +1969,8 @@ function frame(S, t, yaw, qrMorph) {
       let cb = bb * (1 - fresh) + WHITE[2] * fresh;
       cr += rim * 0.10; cg += rim * 0.18; cb += rim * 0.32;
 
-      if (starWarmth > 0 && Q.py[i] > 0.68 && (kind === 0 || kind === 6)) {
-        const topF = ((Q.py[i] - 0.68) / 0.32) ** 1.6 * starWarmth * 0.44;
+      if (starWarmth > 0 && Q.py[i] > 0.64 && (kind === 0 || kind === 6)) {
+        const topF = ((Q.py[i] - 0.64) / 0.36) ** 1.5 * starWarmth * 0.48;
         cr += topF * starC[0]; cg += topF * starC[1]; cb += topF * starC[2];
       }
 
@@ -1987,123 +2031,212 @@ function frame(S, t, yaw, qrMorph) {
   // 6. Babbo Natale + 5 renne + Rudolph in orbita 3D (arriva per ultimo da fuori schermo!)
   drawSanta3D(S, t, yaw, qrMorph);
 
-  // 7. Stella a 5 punte nitide e simmetriche (campionata direttamente sulla griglia celle per punte affilate!)
-  if (t >= T_STAR && qrMorph < 0.72) {
-    const visS = Math.max(0, 1 - qrMorph / 0.72);
+  // 7. Stella 3D sfaccettata a 5 punte, montata direttamente sulla cima dell'albero (ruota e si inclina in 3D con l'albero!)
+  if (t >= T_STAR && qrMorph < 0.78) {
+    const visS = Math.max(0, 1 - qrMorph / 0.78);
     const ageS = t - T_STAR;
-    const dyS = (Y1 + 0.085 - PIVOT_Y) * flatten;
-    const tyc = dyS * CT, tzc = -dyS * ST;
-    const pr = D_CAM / Math.max(0.45, D_CAM - tzc);
-    const sc0 = COLS / 2, sr0 = ROW_C - tyc * pr * SCALE_Y;
-    const starZ = tzc + 0.06;
-    const grow = Math.min(1, ageS / 0.42);
+    const grow = Math.min(1, ageS / 0.44);
+    const growEase = 1 - (1 - grow) ** 3;
     const flash = Math.max(0, 1 - ageS / 1.3) ** 2;
 
-    // Raggio in pixel della stella a 5 punte (punta alta, 2 braccia laterali, 2 gambe con V nitida sotto!)
-    const Rpx = Math.max(36, Math.min(54, SCALE_Y * CH * 0.090)) * pr * grow;
-    const innerRatio = 0.37;
-    const p1x = innerRatio * Math.cos(TAU / 10), p1y = innerRatio * Math.sin(TAU / 10);
-    const sdx = p1x - 1, sdy = p1y;
+    // 7a. Puntale/collare dorato 3D che aggancia la stella alla punta dell'albero
+    const mountY = 0.990;
+    for (let i = 0; i < star.stem.length; i++) {
+      const sp = star.stem[i];
+      const lx = sp[0] * growEase;
+      const ly = mountY + (sp[1] - mountY) * growEase;
+      const lz = sp[2] * growEase;
+      const xr = lx * ca - lz * sa, zr = lx * sa + lz * ca;
+      const dy = (ly - PIVOT_Y) * flatten;
+      const yc = dy * CT + zr * ST, zc = -dy * ST + zr * CT;
+      const pr = D_CAM / Math.max(0.45, D_CAM - zc);
+      const c = Math.round(COLS / 2 + xr * pr * SCALE_X);
+      const r = Math.round(ROW_C - yc * pr * SCALE_Y);
+      if (c < 1 || c >= COLS - 1 || r < 1 || r >= ROWS - 1) continue;
+      const ci = r * COLS + c;
+      const zt = zc + 0.036;
+      if (zt <= zbuf[ci]) continue;
+      zbuf[ci] = zt;
+      const nxr = sp[3] * ca - sp[5] * sa, nzr = sp[3] * sa + sp[5] * ca;
+      const nyc = sp[4] * CT + nzr * ST, nzc = -sp[4] * ST + nzr * CT;
+      const dot = Math.max(0, nxr * LIGHT[0] + nyc * LIGHT[1] + nzc * LIGHT[2]);
+      const lum = (0.72 + 0.28 * dot) * visS;
+      setCell(ci, dot > 0.45 ? 35 : 61,
+        Math.min(1, starC[0] * lum), Math.min(1, starC[1] * lum), Math.min(1, starC[2] * lum));
+    }
+
+    // 7b. Proiezione 3D dei 12 vertici della stella nello stesso identico spazio dell'albero (yaw `a`, tilt `CT/ST`, `flatten`)
+    const pvX = new Float32Array(12);
+    const pvY = new Float32Array(12);
+    const pvZ = new Float32Array(12);
+    let minC = COLS, maxC = -1, minR = ROWS, maxR = -1;
+    for (let k = 0; k < 12; k++) {
+      const v = star.verts[k];
+      const lx = v[0] * growEase;
+      const ly = (STAR_CY - mountY + v[1]) * growEase + mountY;
+      const lz = v[2] * growEase;
+      const xr = lx * ca - lz * sa;
+      const zr = lx * sa + lz * ca;
+      const dy = (ly - PIVOT_Y) * flatten;
+      const yc = dy * CT + zr * ST;
+      const zc = -dy * ST + zr * CT;
+      const pr = D_CAM / Math.max(0.45, D_CAM - zc);
+      const sx = COLS / 2 + xr * pr * SCALE_X;
+      const sy = ROW_C - yc * pr * SCALE_Y;
+      pvX[k] = sx; pvY[k] = sy; pvZ[k] = zc;
+      if (sx < minC) minC = sx;
+      if (sx > maxC) maxC = sx;
+      if (sy < minR) minR = sy;
+      if (sy > maxR) maxR = sy;
+    }
+
+    // Centro proiettato della stella (per anello di accensione e piccoli bagliori z-buffered)
+    const dyC = (STAR_CY - PIVOT_Y) * flatten;
+    const cyc = dyC * CT, czc = -dyC * ST;
+    const prC = D_CAM / Math.max(0.45, D_CAM - czc);
+    const sc0 = COLS / 2, sr0 = ROW_C - cyc * prC * SCALE_Y;
+    const starCenterZ = czc + 0.032;
 
     if (ageS < 1.1) {
-      const ringR = 3.0 + ageS * 14, ringFade = (1 - ageS / 1.1) ** 1.5 * visS;
+      const ringR = 2.8 + ageS * 13, ringFade = (1 - ageS / 1.1) ** 1.5 * visS;
       for (let k = 0; k < 28; k++) {
         const ang = (TAU * k) / 28;
-        const c = Math.round(sc0 + Math.cos(ang) * ringR * 1.5);
-        const r = Math.round(sr0 + Math.sin(ang) * ringR * 0.9);
-        if (c >= 1 && c < COLS - 1 && r >= 1 && r < ROWS - 1 && starZ > zbuf[r * COLS + c]) {
+        const c = Math.round(sc0 + Math.cos(ang) * ringR * 1.45);
+        const r = Math.round(sr0 + Math.sin(ang) * ringR * 0.88);
+        if (c >= 1 && c < COLS - 1 && r >= 1 && r < ROWS - 1 && starCenterZ > zbuf[r * COLS + c]) {
           setCell(r * COLS + c, k % 2 ? 42 : 43,
             Math.min(1, starC[0] * 1.1 * ringFade), Math.min(1, starC[1] * 1.1 * ringFade), Math.min(1, starC[2] * 1.1 * ringFade));
         }
       }
     }
 
-    // Raggi delicati esterni che partono oltre la sagoma della stella (senza coprire le 5 punte!)
-    const pulse = 0.86 + 0.14 * Math.sin(t * 3.1);
-    const rayScale = Math.max(0.75, Math.min(1.15, SCALE_Y / 62)) * pr;
-    const startHor = Math.ceil(Rpx / CW) + 1;
-    const startVer = Math.ceil(Rpx / CH) + 1;
+    // 7c. Precalcola le 20 facce 3D proiettate con illuminazione direzionale + rim
+    const tris = [];
+    for (let f = 0; f < star.faces.length; f++) {
+      const fc = star.faces[f];
+      const x0 = pvX[fc.i0], y0 = pvY[fc.i0], z0 = pvZ[fc.i0];
+      const x1 = pvX[fc.i1], y1 = pvY[fc.i1], z1 = pvZ[fc.i1];
+      const x2 = pvX[fc.i2], y2 = pvY[fc.i2], z2 = pvZ[fc.i2];
+      const area = (x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0);
+      if (Math.abs(area) < 1e-4) continue;
+      const nxr = fc.n[0] * ca - fc.n[2] * sa;
+      const nzr = fc.n[0] * sa + fc.n[2] * ca;
+      const nyc = fc.n[1] * CT + nzr * ST;
+      const nzc = -fc.n[1] * ST + nzr * CT;
+      const dot = Math.max(0, nxr * LIGHT[0] + nyc * LIGHT[1] + nzc * LIGHT[2]);
+      const rim = Math.max(0, nxr * RIM[0] + nyc * RIM[1] + nzc * RIM[2]) ** 2 * 0.36;
+      const facing = Math.abs(nzc);
+      const shade = Math.min(1.22, 0.70 + 0.36 * dot + 0.14 * facing + rim);
+      tris.push({
+        x0, y0, z0, x1, y1, z1, x2, y2, z2,
+        invA: 1 / area, shade,
+        txMin: Math.min(x0, x1, x2) - 0.5, txMax: Math.max(x0, x1, x2) + 0.5,
+        tyMin: Math.min(y0, y1, y2) - 0.5, tyMax: Math.max(y0, y1, y2) + 0.5
+      });
+    }
+
+    // 7d. Rasterizzazione 3D supersampled 3x3 per cella (punte affilate, z-buffered con l'albero!)
+    const c0 = Math.max(1, Math.floor(minC) - 1);
+    const c1 = Math.min(COLS - 2, Math.ceil(maxC) + 1);
+    const r0 = Math.max(1, Math.floor(minR) - 1);
+    const r1 = Math.min(ROWS - 2, Math.ceil(maxR) + 1);
+    const pulse = 0.90 + 0.10 * Math.sin(t * 3.1);
+
+    for (let r = r0; r <= r1; r++) {
+      for (let c = c0; c <= c1; c++) {
+        let hits = 0, zMax = -1e9, shadeSum = 0, coreSum = 0;
+        for (let sy = -1; sy <= 1; sy++) {
+          const py = r + sy * 0.30;
+          for (let sx = -1; sx <= 1; sx++) {
+            const px = c + sx * 0.30;
+            let bestZ = -1e9, bestShade = 0, bestCore = 0;
+            for (let ti = 0; ti < tris.length; ti++) {
+              const tr = tris[ti];
+              if (px < tr.txMin || px > tr.txMax || py < tr.tyMin || py > tr.tyMax) continue;
+              const w1 = ((px - tr.x0) * (tr.y2 - tr.y0) - (py - tr.y0) * (tr.x2 - tr.x0)) * tr.invA;
+              const w2 = ((tr.x1 - tr.x0) * (py - tr.y0) - (tr.y1 - tr.y0) * (px - tr.x0)) * tr.invA;
+              const w0 = 1 - w1 - w2;
+              if (w0 < -1e-4 || w1 < -1e-4 || w2 < -1e-4) continue;
+              const z = w0 * tr.z0 + w1 * tr.z1 + w2 * tr.z2;
+              if (z > bestZ) {
+                bestZ = z;
+                bestShade = tr.shade;
+                bestCore = Math.max(0, w0);
+              }
+            }
+            if (bestZ > -1e8) {
+              hits++;
+              if (bestZ > zMax) zMax = bestZ;
+              shadeSum += bestShade;
+              coreSum += bestCore;
+            }
+          }
+        }
+        if (hits < 2) continue;
+        const ci = r * COLS + c;
+        const zt = zMax + 0.044;
+        if (zt <= zbuf[ci]) continue;
+        zbuf[ci] = zt;
+
+        const cov = hits / 9;
+        const avgShade = (shadeSum / hits) * pulse;
+        const avgCore = coreSum / hits;
+        let code;
+        if (avgCore > 0.42 || (cov > 0.72 && avgShade > 0.98)) code = 64; // @ cuore / cresta brillante
+        else if (cov > 0.58 && avgShade > 0.80) code = 35;                // # faccia illuminata
+        else if (cov > 0.58) code = 37;                                   // % faccia in ombra 3D (sfaccettatura nitida!)
+        else if (cov > 0.34) code = 42;                                   // * punte affilate
+        else code = 43;                                                   // + estremita' punte
+
+        const wh = Math.min(1, avgCore * 0.70 + Math.max(0, avgShade - 0.90) * 0.95 + flash * 0.75);
+        const lum = Math.min(1, (0.72 + 0.32 * avgShade) * (0.84 + 0.16 * cov)) * visS;
+        setCell(ci, code,
+          Math.min(1, (starC[0] * (1 - wh) + wh) * lum),
+          Math.min(1, (starC[1] * (1 - wh) + wh) * lum),
+          Math.min(1, (starC[2] * (1 - wh) + wh) * lum));
+      }
+    }
+
+    // 7e. Bagliori sottili z-buffered attorno alla stella 3D (partono oltre la sagoma proiettata)
+    const spanC = Math.max(3, Math.ceil((maxC - minC) * 0.52));
+    const spanR = Math.max(2, Math.ceil((maxR - minR) * 0.52));
+    const rayScale = Math.max(0.65, Math.min(1.05, SCALE_Y / 64)) * prC * Math.max(0.5, Math.abs(CT));
     const starRays = [
-      [ 1,  0, "-", 11, 1, startHor], [-1,  0, "-", 11, 1, startHor],
-      [ 0, -1, "|",  4, 1, startVer],
-      [ 1, -1, "/",  4, 1, Math.max(4, startVer - 1)], [-1, -1, "\\", 4, 1, Math.max(4, startVer - 1)],
-      [ 1,  1, "\\", 3, 1, Math.max(4, startVer - 1)], [-1,  1, "/",  3, 1, Math.max(4, startVer - 1)]
+      [ 1,  0, "-", 7, 1, spanC + 1], [-1,  0, "-", 7, 1, spanC + 1],
+      [ 0, -1, "|", 3, 1, spanR + 1],
+      [ 1, -1, "/", 3, 1, Math.max(3, spanR)], [-1, -1, "\\", 3, 1, Math.max(3, spanR)]
     ];
     for (const [dx, dy, ch, ln, step, startJ] of starRays) {
-      const L = Math.floor(ln * rayScale * pulse * grow);
+      const L = Math.floor(ln * rayScale * pulse * growEase);
       for (let j = startJ; j < startJ + L; j += step) {
         const c = Math.round(sc0 + dx * j), r = Math.round(sr0 + dy * j);
         if (c < 1 || c >= COLS - 1 || r < 1 || r >= ROWS - 1) continue;
-        if (starZ <= zbuf[r * COLS + c]) continue;
+        const ci = r * COLS + c;
+        if (chars[ci] || starCenterZ <= zbuf[ci]) continue;
         const frac = (j - startJ) / Math.max(1, L);
-        const f = Math.max(0, (1 - frac) ** 0.9) * (0.88 + flash * 0.6) * visS;
+        const f = Math.max(0, (1 - frac) ** 1.1) * (0.68 + flash * 0.55) * visS;
         let rayCode = ch.charCodeAt(0);
-        if (dx && !dy) rayCode = frac < 0.35 ? 45 : frac < 0.72 ? 58 : 46; // - : .
-        else if (frac > 0.65) rayCode = 46;
-        setCell(r * COLS + c, rayCode,
-          Math.min(1, (starC[0] * 0.92 + 0.12) * f),
-          Math.min(1, (starC[1] * 0.92 + 0.12) * f),
-          Math.min(1, (starC[2] * 0.92 + 0.12) * f));
+        if (dx && !dy) rayCode = frac < 0.35 ? 45 : frac < 0.72 ? 58 : 46;
+        else if (frac > 0.6) rayCode = 46;
+        setCell(ci, rayCode,
+          Math.min(1, (starC[0] * 0.90 + 0.10) * f),
+          Math.min(1, (starC[1] * 0.90 + 0.10) * f),
+          Math.min(1, (starC[2] * 0.90 + 0.10) * f));
       }
     }
-
-    // Aura scintillante attorno alla stella
-    for (let k = 0; k < 14; k++) {
-      const ang = k * 0.449 + t * 0.25;
-      const rad = (6.8 + (k % 3) * 2.6 + Math.sin(t * 2.3 + k) * 1.1) * pr;
-      const sc = Math.round(sc0 + Math.cos(ang) * rad * 1.45);
-      const sr = Math.round(sr0 + Math.sin(ang) * rad * 0.72);
+    for (let k = 0; k < 12; k++) {
+      const ang = k * 0.523 + t * 0.28;
+      const rx = (spanC + 2.2 + (k % 3) * 1.8) + Math.sin(t * 2.3 + k) * 0.8;
+      const ry = (spanR + 1.4 + (k % 3) * 1.1) + Math.sin(t * 2.3 + k) * 0.5;
+      const sc = Math.round(sc0 + Math.cos(ang) * rx);
+      const sr = Math.round(sr0 + Math.sin(ang) * ry);
       if (sc < 1 || sc >= COLS - 1 || sr < 1 || sr >= ROWS - 1) continue;
       const si = sr * COLS + sc;
-      if (chars[si] || starZ <= zbuf[si]) continue;
-      const tw = (0.35 + 0.65 * Math.sin(t * 5.0 + k * 2.3)) * grow * visS;
-      if (tw > 0.35) {
+      if (chars[si] || starCenterZ <= zbuf[si]) continue;
+      const tw = (0.35 + 0.65 * Math.sin(t * 5.0 + k * 2.3)) * growEase * visS;
+      if (tw > 0.38) {
         setCell(si, tw > 0.78 ? 43 : 46,
           Math.min(1, (starC[0] * 0.8 + 0.2) * tw), Math.min(1, (starC[1] * 0.8 + 0.2) * tw), Math.min(1, (starC[2] * 0.8 + 0.2) * tw));
-      }
-    }
-
-    // Corpo della stella a 5 punte perfettamente simmetrica (campionamento supersampled 3x3 per cella)
-    if (Rpx > 3) {
-      const maxDC = Math.ceil(Rpx / CW) + 1;
-      const maxDR = Math.ceil(Rpx / CH) + 1;
-      const cCenter = Math.round(sc0), rCenter = Math.round(sr0);
-      for (let dr = -maxDR; dr <= maxDR; dr++) {
-        const r = rCenter + dr;
-        if (r < 1 || r >= ROWS - 1) continue;
-        for (let dc = -maxDC; dc <= maxDC; dc++) {
-          const c = cCenter + dc;
-          if (c < 1 || c >= COLS - 1) continue;
-          let hits = 0, radSum = 0;
-          for (let sy = -1; sy <= 1; sy++) {
-            for (let sx = -1; sx <= 1; sx++) {
-              const px = (dc + sx * 0.30) * CW / Rpx;
-              const py = -(dr + sy * 0.30) * CH / Rpx; // y su+
-              const rad = Math.hypot(px, py);
-              let phi = ((Math.atan2(py, px) - Math.PI / 2) % (TAU / 5) + TAU / 5) % (TAU / 5);
-              if (phi > TAU / 10) phi = TAU / 5 - phi;
-              const edge = sdy / (Math.cos(phi) * sdy - Math.sin(phi) * sdx);
-              if (rad <= edge) {
-                hits++;
-                radSum += rad / Math.max(0.01, edge);
-              }
-            }
-          }
-          const cov = hits / 9;
-          if (cov < 0.34) continue;
-          const ci = r * COLS + c;
-          if (starZ <= zbuf[ci]) continue;
-          zbuf[ci] = starZ;
-          const avgRad = radSum / hits;
-          const core = Math.max(0, 1 - avgRad);
-          const code = core > 0.50 ? 64 : cov > 0.72 ? 35 : cov > 0.48 ? 42 : 43; // @ # * +
-          const wh = Math.min(1, core * 0.76 + flash * 0.75);
-          const lum = (0.76 + 0.24 * cov) * visS;
-          setCell(ci, code,
-            Math.min(1, (starC[0] * (1 - wh) + wh) * lum),
-            Math.min(1, (starC[1] * (1 - wh) + wh) * lum),
-            Math.min(1, (starC[2] * (1 - wh) + wh) * lum));
-        }
       }
     }
   }
@@ -2443,7 +2576,7 @@ let dragging = false, dragX = 0, dragY = 0, moved = false;
 
 const QS = new URLSearchParams(location.search);
 if (QS.has("t")) { t = +QS.get("t"); paused = true; }
-if (QS.has("tilt")) { userTilt = +QS.get("tilt"); lastInteractMs = performance.now(); }
+if (QS.has("tilt")) { userTilt = clampUserTilt(+QS.get("tilt")); lastInteractMs = performance.now(); }
 if (QS.has("yaw"))  { userYaw = +QS.get("yaw");   lastInteractMs = performance.now(); }
 if (QS.get("panel") === "colors") { studioPanel.classList.add("open"); btnStudio.classList.add("active"); }
 if (QS.has("qr")) {
@@ -2475,7 +2608,7 @@ function render(now) {
   }
   last = now;
 
-  // Ritorno morbido alla posizione iniziale dopo 12 secondi di inattivita' (cammino angolare piu' breve!)
+  // Ritorno morbido alla posizione iniziale dopo 7 secondi di inattivita' (cammino angolare piu' breve!)
   if (!dragging && qrTarget < 0.5 && (Math.abs(userTilt) > 0.0005 || Math.abs(userYaw) > 0.0005)) {
     const idleSec = (now - lastInteractMs) / 1000;
     if (idleSec >= IDLE_RESET_SEC) {
@@ -2499,7 +2632,7 @@ function render(now) {
   else if (qrMorph > qrTarget) qrMorph = Math.max(qrTarget, qrMorph - dt * speed);
   const easedQr = qrMorph * qrMorph * (3 - 2 * qrMorph);
 
-  // Camera tilt & centratura fluida: rotazione 360° libera in vista albero, 90° top-down in vista QR!
+  // Camera tilt & centratura fluida: inclinazione controllata in vista albero, 90° top-down in vista QR!
   const targetTilt = (BASE_TILT + userTilt) * (1 - easedQr) + 1.50 * easedQr;
   curTilt = targetTilt;
   CT = Math.cos(curTilt);
@@ -2589,8 +2722,8 @@ addEventListener("keydown", e => {
 });
 
 // Interazione mouse/touch sul canvas:
-// - Trascina in qualsiasi direzione per ruotare COMPLETAMENTE a 360° il modello 3D
-// - Dopo 12s di inattivita' torna dolcemente alla posizione iniziale
+// - Trascina in orizzontale per ruotare a 360° l'albero; in verticale entro limiti naturali (senza mai capovolgerlo)
+// - Dopo 7s di inattivita' torna dolcemente alla posizione iniziale
 // - Click in modalita' QR torna all'albero; click nel cielo lancia fuochi ASCII
 canvas.addEventListener("pointerdown", e => {
   dragging = true; moved = false; returningHome = false;
@@ -2603,10 +2736,8 @@ canvas.addEventListener("pointermove", e => {
   const dx = e.clientX - dragX, dy = e.clientY - dragY;
   if (Math.abs(dx) > 3 || Math.abs(dy) > 3) moved = true;
   if (qrTarget < 0.5) {
-    // Inverti lo yaw orizzontale se il modello e' capovolto cosi' il trascinamento resta sempre intuitivo!
-    const flipSign = Math.cos(BASE_TILT + userTilt) < 0 ? -1 : 1;
-    userYaw  += dx * 0.0085 * flipSign;
-    userTilt -= dy * 0.0085; // NESSUN LIMITE: trascina giu' per guardare dall'alto, su per guardare da sotto!
+    userYaw  += dx * 0.0078;
+    userTilt  = clampUserTilt(userTilt - dy * 0.0072);
     lastInteractMs = performance.now();
     returningHome = false;
   }
