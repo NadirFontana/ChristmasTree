@@ -928,14 +928,14 @@ function buildCursiveSign(colsN, rowsN) {
   const text = "Buon Natale";
   while (px > 26) {
     g0.font = face(px);
-    if ("letterSpacing" in g0) g0.letterSpacing = Math.round(px * 0.06) + "px";
+    if ("letterSpacing" in g0) g0.letterSpacing = Math.round(px * 0.10) + "px";
     const m = g0.measureText(text);
     const h = (m.actualBoundingBoxAscent || px * 0.75) + (m.actualBoundingBoxDescent || px * 0.25);
     if (m.width <= targetW * 0.96 && h <= bandH * 0.84) break;
     px -= 2;
   }
   g0.font = face(px);
-  if ("letterSpacing" in g0) g0.letterSpacing = Math.round(px * 0.06) + "px";
+  if ("letterSpacing" in g0) g0.letterSpacing = Math.round(px * 0.10) + "px";
   const m = g0.measureText(text);
   const asc = m.actualBoundingBoxAscent || px * 0.75;
   const desc = m.actualBoundingBoxDescent || px * 0.25;
@@ -945,7 +945,7 @@ function buildCursiveSign(colsN, rowsN) {
 
   const g = off.getContext("2d");
   g.font = face(px);
-  if ("letterSpacing" in g) g.letterSpacing = Math.round(px * 0.06) + "px";
+  if ("letterSpacing" in g) g.letterSpacing = Math.round(px * 0.10) + "px";
   g.textAlign = "center";
   g.textBaseline = "alphabetic";
   g.fillStyle = "#fff";
@@ -971,6 +971,14 @@ function buildCursiveSign(colsN, rowsN) {
   const bulbs = [];
   const R = rng(2512);
   const bulbCellMap = new Set();
+  const frontSet = new Set();
+
+  const sampleAlpha = (ix, iy) => {
+    const cx = Math.min(ws - 1, Math.max(0, ix));
+    const cy = Math.min(hs - 1, Math.max(0, iy));
+    return d[(cy * ws + cx) * 4 + 3] / 255;
+  };
+  const gradStep = Math.max(2, Math.round(px * 0.045));
 
   const rMin = Math.max(1, Math.floor(topR - 1));
   const rMax = Math.min(rowsN - 4, Math.ceil(topR + signHRows + archDropR + 1));
@@ -979,7 +987,7 @@ function buildCursiveSign(colsN, rowsN) {
 
   for (let r = rMin; r <= rMax; r++) {
     for (let c = cMin; c <= cMax; c++) {
-      let sum = 0, uSum = 0, hits = 0;
+      let sum = 0, uSum = 0, gxSum = 0, gySum = 0, hits = 0;
       for (let sy = 0; sy < 4; sy++) {
         for (let sx = 0; sx < 3; sx++) {
           const fc = c + (sx + 0.5) / 3;
@@ -991,18 +999,54 @@ function buildCursiveSign(colsN, rowsN) {
           if (v < 0 || v > 1) continue;
           const ix = Math.min(ws - 1, Math.max(0, Math.floor(u * ws)));
           const iy = Math.min(hs - 1, Math.max(0, Math.floor(v * hs)));
-          const al = d[(iy * ws + ix) * 4 + 3] / 255;
+          const al = sampleAlpha(ix, iy);
           sum += al;
-          if (al > 0.15) { uSum += u; hits++; }
+          if (al > 0.15) {
+            uSum += u;
+            gxSum += sampleAlpha(ix + gradStep, iy) - sampleAlpha(ix - gradStep, iy);
+            gySum += sampleAlpha(ix, iy + gradStep) - sampleAlpha(ix, iy - gradStep);
+            hits++;
+          }
         }
       }
       const cov = sum / 12;
       if (cov >= 0.20) {
         const cell = r * colsN + c;
         const u = hits ? uSum / hits : (c - startC) / signWCols;
-        cells.push({ c, r, cell, cov, u });
+        // Normale 3D smussata (bevel) calcolata dal gradiente reale dei tratti corsivi
+        const gx = hits ? gxSum / hits : 0;
+        const gy = hits ? gySum / hits : 0;
+        const nv = norm3([-gx * 1.25, gy * 1.25, 0.68]);
+        const bevelDot = Math.max(0, Math.min(1, nv[0] * LIGHT[0] + nv[1] * LIGHT[1] + nv[2] * LIGHT[2]));
+        const rimDot = Math.max(0, nv[0] * RIM[0] + nv[1] * RIM[1] + nv[2] * RIM[2]) ** 2;
+        cells.push({ c, r, cell, cov, u, bevelDot, rimDot });
+        frontSet.add(cell);
       }
     }
+  }
+
+  // Estrusione 3D diagonale pulita (stacco netto senza mai chiudere gli occhielli o gli spazi fra lettere!)
+  const side1Map = new Map();
+  const side2Map = new Map();
+  const pushExtrude = (map, c, r, u, cov, weight) => {
+    if (c < 1 || c >= colsN - 1 || r < 1 || r >= rowsN - 2) return;
+    const cell = r * colsN + c;
+    if (frontSet.has(cell)) return;
+    const prev = map.get(cell);
+    if (!prev || cov > prev.cov) map.set(cell, { c, r, cell, u, cov, weight });
+  };
+  for (const pt of cells) {
+    if (pt.cov >= 0.30) {
+      pushExtrude(side1Map, pt.c + 1, pt.r + 1, pt.u, pt.cov, 1.0);
+    }
+    if (isWide && pt.cov >= 0.36) {
+      pushExtrude(side2Map, pt.c + 2, pt.r + 2, pt.u, pt.cov, 0.92);
+    }
+  }
+  const side1 = Array.from(side1Map.values());
+  const side2 = [];
+  for (const pt of side2Map.values()) {
+    if (!side1Map.has(pt.cell)) side2.push(pt);
   }
 
   // Posiziona lucine fisse ben spaziate lungo i tratti del corsivo
@@ -1027,7 +1071,7 @@ function buildCursiveSign(colsN, rowsN) {
     bIdx++;
   }
 
-  return { cells, bulbs, bulbCellMap, startC, signWCols };
+  return { cells, side1, side2, bulbs, bulbCellMap, startC, signWCols };
 }
 
 // ---- Sfondo di prima (montagne, pini lontani e luna crescente 3D) adattato allo stile luminoso dell'albero ----
@@ -1713,7 +1757,7 @@ function computeSyncedSignHead(Sgn, curT) {
   return Math.min(1.06, maxU);
 }
 
-// ---- Scritta "Buon Natale" continua in corsivo con lucine fisse a intermittenza ----
+// ---- Scritta "Buon Natale" 3D scolpita ed estrusa (fissa nel cielo) con lucine fisse a intermittenza ----
 function drawCursiveSign(Sgn, t, qrMorph) {
   if (!Sgn || t < T_MSG || qrMorph > 0.55) return;
   const vis = Math.max(0, 1 - qrMorph / 0.55);
@@ -1721,18 +1765,49 @@ function drawCursiveSign(Sgn, t, qrMorph) {
   const head = computeSyncedSignHead(Sgn, t);
   if (head <= 0) return;
 
-  // 1. Tratto corsivo molto brillante e chiaro (oro-champagne luminoso e ben leggibile!)
+  // 1a. Profondita' posteriore dell'estrusione 3D (rosso-rame scuro natalizio: stacco 3D netto dietro ogni lettera!)
+  for (let i = 0; i < Sgn.side2.length; i++) {
+    const pt = Sgn.side2[i];
+    if (pt.u > head) continue;
+    const lum = (0.42 + 0.18 * pt.cov) * pt.weight * vis;
+    const code = pt.cov > 0.55 ? 58 : 46; // : .
+    setCell(pt.cell, code, Math.min(1, 0.82 * lum), Math.min(1, 0.18 * lum), Math.min(1, 0.14 * lum));
+  }
+
+  // 1b. Parete laterale estrusa 3D (rame-rubino/bronzo caldo ben staccato dal fronte oro luminoso!)
+  for (let i = 0; i < Sgn.side1.length; i++) {
+    const pt = Sgn.side1[i];
+    if (pt.u > head) continue;
+    const tip = Math.max(0, 1 - (head - pt.u) / 0.045);
+    const lum = (0.58 + 0.24 * pt.cov + tip * 0.25) * pt.weight * vis;
+    const code = pt.cov > 0.58 ? 61 : pt.cov > 0.38 ? 45 : 58; // = - :
+    setCell(pt.cell, code,
+      Math.min(1, 0.92 * lum),
+      Math.min(1, 0.34 * lum),
+      Math.min(1, 0.16 * lum));
+  }
+
+  // 1c. Faccia frontale 3D smussata (oro-champagne chiarissimo con creste speculari illuminate da LIGHT!)
   for (let i = 0; i < Sgn.cells.length; i++) {
     const pt = Sgn.cells[i];
     if (pt.u > head) continue;
     const tip = Math.max(0, 1 - (head - pt.u) / 0.045);
-    const wave = 0.5 + 0.5 * Math.sin(t * 2.4 + pt.u * 16 - pt.r * 0.2);
-    const b = Math.min(1, (0.64 + 0.32 * pt.cov + 0.12 * wave + tip * 0.55)) * vis;
-    const code = tip > 0.45 ? 64 : pt.cov > 0.68 ? 35 : pt.cov > 0.42 ? 61 : 43; // @ # = +
+    const sheen = Math.max(0, Math.sin(t * 1.45 - pt.u * 7.2 + pt.r * 0.22)) ** 5 * 0.32;
+    const lit = Math.min(1.22, 0.72 + 0.36 * pt.bevelDot + pt.rimDot * 0.14 + sheen + tip * 0.55);
+    const spec = Math.max(0, pt.bevelDot - 0.56) * 1.35 + sheen * 0.95 + tip * 0.65;
+    let code;
+    if (tip > 0.42 || (pt.cov > 0.52 && lit > 0.98)) code = 64;   // @ cresta speculare bianco-oro
+    else if (pt.cov > 0.56 && lit > 0.80) code = 35;              // # faccia luminosa
+    else if (pt.cov > 0.52) code = 37;                            // % smusso inferiore
+    else if (pt.cov > 0.34) code = 61;                            // = profilo smussato
+    else code = 43;                                               // + contorno
+
+    const b = Math.min(1, (0.74 + 0.28 * lit) * (0.80 + 0.20 * pt.cov)) * vis;
+    const wh = Math.min(0.88, 0.18 + spec * 0.62);
     setCell(pt.cell, code,
-      Math.min(1, b * 1.04 + tip * 0.20 * vis),
-      Math.min(1, b * 0.90 + tip * 0.25 * vis),
-      Math.min(1, b * 0.56 + tip * 0.55 * vis));
+      Math.min(1, (1.00 * (1 - wh) + wh) * b + tip * 0.18 * vis),
+      Math.min(1, (0.88 * (1 - wh) + 0.97 * wh) * b + tip * 0.22 * vis),
+      Math.min(1, (0.48 * (1 - wh) + 0.88 * wh) * b + tip * 0.45 * vis));
   }
 
   // 2. Lucine fisse a intermittenza (4 circuiti alternati chiarissimi e scintillanti come su un albero!)
@@ -2425,40 +2500,40 @@ function exportQrPng() {
   a.click();
 }
 
-// ---- UI Colori ASCII & Condivisione ----
+// ---- UI Colori ASCII & Condivisione (palette 100% natalizia, default classico invariato!) ----
 const SWATCHES = {
   leaf: [
-    ["Abete",   "#22b562"],
-    ["Frost",   "#38b8e8"],
-    ["Notte",   "#3468e8"],
-    ["Candy",   "#e86aa8"],
-    ["Oro",     "#d8a432"],
-    ["Viola",   "#9258e8"]
+    ["Abete",        "#22b562"],
+    ["Pino Scuro",   "#148046"],
+    ["Innevato",     "#b6dcf2"],
+    ["Ghiaccio",     "#3ca4d8"],
+    ["Rosso Natale", "#d12c38"],
+    ["Champagne",    "#d9a84e"]
   ],
   garland: [
-    ["Oro",     "#ffcc44"],
-    ["Argento", "#dce8ff"],
-    ["Rubino",  "#f03448"],
-    ["Ghiaccio","#4de6ff"],
-    ["Rosa",    "#ff78c4"],
-    ["Smeraldo","#42e68a"]
+    ["Oro",          "#ffcc44"],
+    ["Rosso",        "#e62b38"],
+    ["Argento",      "#dce8ff"],
+    ["Neve",         "#f7f9ff"],
+    ["Rame",         "#e87c38"],
+    ["Agrifoglio",   "#32c468"]
   ],
   star: [
-    ["Oro",     "#ffd84d"],
-    ["Bianco",  "#f4f8ff"],
-    ["Ciano",   "#5eeeff"],
-    ["Rosa",    "#ff70b8"],
-    ["Rubino",  "#ff4252"],
-    ["Smeraldo","#52f29c"]
+    ["Oro",          "#ffd84d"],
+    ["Champagne",    "#fff0b8"],
+    ["Neve",         "#f4f8ff"],
+    ["Rubino",       "#ff3848"],
+    ["Ambra",        "#ff9c38"],
+    ["Ghiaccio",     "#88dcff"]
   ]
 };
 
 const PRESETS = [
-  { name: "Classico", leaf: "#22b562", garland: "#ffcc44", star: "#ffd84d" },
-  { name: "Frost",    leaf: "#38b8e8", garland: "#dce8ff", star: "#f4f8ff" },
-  { name: "Candy",    leaf: "#e86aa8", garland: "#ffd8f0", star: "#ffd84d" },
-  { name: "Oro",      leaf: "#3468e8", garland: "#ffcc44", star: "#ffd84d" },
-  { name: "Aurora",   leaf: "#20c49a", garland: "#ff78c4", star: "#5eeeff" }
+  { name: "Classico",   leaf: "#22b562", garland: "#ffcc44", star: "#ffd84d" },
+  { name: "Tradizione", leaf: "#148046", garland: "#e62b38", star: "#ffd84d" },
+  { name: "Innevato",   leaf: "#b6dcf2", garland: "#dce8ff", star: "#f4f8ff" },
+  { name: "Camino",     leaf: "#148046", garland: "#e87c38", star: "#fff0b8" },
+  { name: "Vigilia",    leaf: "#d12c38", garland: "#ffcc44", star: "#fff0b8" }
 ];
 
 const pickerEls = {}, swatchContainers = {};
