@@ -71,7 +71,7 @@
   }
   .abtn.gold { color: var(--gold); border-color: rgba(255, 212, 90, 0.50); }
 
-  /* Suggerimento discreto sopra la barra solo in vista QR o per attivare l'audio */
+  /* Suggerimento discreto sopra la barra solo in vista QR o quando si vuole trasformare */
   .hint-pill {
     position: fixed;
     left: 50%;
@@ -93,20 +93,6 @@
   }
   .hint-pill.visible { opacity: 1; pointer-events: auto; }
   .hint-pill:hover { color: var(--gold); border-color: rgba(255, 212, 90, 0.55); }
-  .hint-pill.music-pill { color: var(--gold); border-color: rgba(255, 212, 90, 0.42); }
-
-  /* Contenitore YouTube IFrame invisibile (dimensioni reali per evitare sospensione su mobile/Chrome) */
-  #ytBgWrap {
-    position: fixed;
-    left: 0;
-    bottom: 0;
-    width: 200px;
-    height: 113px;
-    opacity: 0.001;
-    pointer-events: none;
-    z-index: -1;
-    overflow: hidden;
-  }
 
   .studio {
     position: fixed;
@@ -249,13 +235,11 @@
 </head>
 <body>
 <canvas id="c"></canvas>
-<div id="ytBgWrap" aria-hidden="true"></div>
 
 <!-- Toolbar ASCII in basso a destra (come versione precedente) -->
 <div class="ascii-bar">
   <button class="abtn gold" id="btnStudio" title="Colori e condivisione (C)">[* COLORI]</button>
   <button class="abtn" id="btnQrMode" title="Trasforma l'albero in QR Code (Q)">[# QR]</button>
-  <button class="abtn" id="btnMusic" title="Musica natalizia in loop (M)">[♪ OFF]</button>
   <button class="abtn" id="btnPause" title="Pausa / Riprendi (Spazio)">[||]</button>
   <button class="abtn" id="btnReplay" title="Ricomincia (R)">[R]</button>
   <button class="abtn" id="btnFire" title="Fuoco d'artificio ASCII (F)">[*]</button>
@@ -263,9 +247,8 @@
   <button class="abtn" id="btnHide" data-keep="1" title="Mostra/nascondi controlli (H)">[H]</button>
 </div>
 
-<!-- Suggerimento interattivo visibile in vista QR o per sbloccare l'audio -->
+<!-- Suggerimento interattivo visibile in vista QR -->
 <button class="hint-pill" id="hintPill">inquadra il QR con lo smartphone * clicca per tornare all'albero</button>
-<button class="hint-pill music-pill" id="musicPill">[ ♪ clicca o tocca per avviare la melodia in loop ]</button>
 
 <!-- Pannello personalizzazione + QR URL (stile ASCII scuro coerente con l'albero) -->
 <div class="studio" id="studioPanel" role="dialog" aria-label="Personalizza albero e QR">
@@ -341,8 +324,8 @@ const RAMP = " .,:;-=+*#%@";
 const GAR  = "~=-+*=-~";
 
 // Geometria 3D con pivot al centro verticale dell'albero (rotazione 360° orizzontale, inclinazione controllata)
-const Y0 = 0.0, Y1 = 1.0, GROUND = -0.10;
-const STAR_CY = 1.106, STAR_R = 0.105, STAR_RIN = 0.105 * 0.360, STAR_THICK = 0.028;
+const Y0 = 0.0, Y1 = 1.0, Y_TIP = 1.048, GROUND = -0.10;
+const STAR_CY = 1.088, STAR_R = 0.110, STAR_RIN = 0.110 * 0.365, STAR_THICK = 0.028;
 const QR_HALF = 0.54; // semilato della piattaforma QR 3D durante la vista QR
 const PIVOT_Y = 0.44, D_CAM = 3.4, BASE_TILT = 0.08;
 const MIN_TILT = -0.78, MAX_TILT = 0.52; // da ~-45° (dall'alto) a ~+30° (dal basso): elegante e mai capovolto
@@ -422,8 +405,8 @@ function norm3(v) {
 }
 
 function envelope(y) {
-  const f = Math.min(1, Math.max(0, (y - Y0) / (Y1 - Y0)));
-  const base = 0.004 + 0.426 * (1 - f) ** 1.06;
+  const f = Math.min(1, Math.max(0, (y - Y0) / (Y_TIP - Y0)));
+  const base = 0.002 + 0.428 * (1 - f) ** 1.05;
   const scallop = 1 + 0.075 * Math.sin(f * Math.PI * 11) * (1 - f * 0.88);
   return base * scallop;
 }
@@ -648,13 +631,13 @@ function add(p, n, c, t0, kind = 0, ctr = null, ph = 0) {
 function buildTree3D() {
   const R = rng(1225), tips = [];
 
-  // 1. Chioma conica a 30 palchi che stringe in modo naturale fino a una vera punta affusolata
-  for (let i = 0; i < 30; i++) {
-    const u = i / 29;
-    const y = Y0 + 0.02 + (Y1 - 0.005 - Y0) * u;
+  // 1. Chioma conica di solo albero a 32 palchi che stringe in modo continuo fino alla punta verde
+  for (let i = 0; i < 32; i++) {
+    const u = i / 31;
+    const y = Y0 + 0.02 + (Y_TIP - 0.008 - Y0) * u;
     const rad = envelope(y);
     const nb = Math.floor(9 + 11 * (1 - u));
-    const tipTaper = 0.14 + 0.86 * (1 - u); // aghi ampi in basso, stretti e precisi in punta!
+    const tipTaper = 0.12 + 0.88 * (1 - u); // aghi ampi in basso, stretti e precisi in punta!
     for (let b = 0; b < nb; b++) {
       const a = TAU * b / nb + i * 0.618 * TAU + R.gauss() * 0.12;
       const L = rad * R.uni(0.86, 1.06);
@@ -679,19 +662,17 @@ function buildTree3D() {
     }
   }
 
-  // 1b. Punta apicale verde a cono netto (▲) che entra esattamente dentro il cono del puntale a stella
-  for (let k = 0; k < 1800; k++) {
+  // 1b. Punta apicale di solo albero verde (▲) continua e fitta fino dentro l'incavo a V della stella (y = 1.048)
+  for (let k = 0; k < 2100; k++) {
     const u = R() ** 0.95;
-    const y = 0.860 + u * 0.158; // cono continuo e affilato da 0.860 fino a 1.018
-    const envR = envelope(Math.min(1, y)) * 0.96;
-    const tipPinch = y > 0.985 ? Math.max(0.18, 1 - ((y - 0.985) / 0.035) * 0.82) : 1.0;
-    const maxR = Math.max(0.003, envR * tipPinch);
-    const rr = maxR * (0.20 + 0.80 * Math.sqrt(R()));
+    const y = 0.870 + u * (Y_TIP - 0.870);
+    const maxR = Math.max(0.002, envelope(y) * 0.98);
+    const rr = maxR * (0.18 + 0.82 * Math.sqrt(R()));
     const a = R() * TAU;
     const cx = Math.cos(a), sz = Math.sin(a);
-    const tone = (0.36 + 0.64 * (rr / Math.max(0.003, maxR))) * R.uni(0.84, 1.12);
+    const tone = (0.36 + 0.64 * (rr / Math.max(0.002, maxR))) * R.uni(0.84, 1.12);
     const t0 = T_GROW[1] - 0.32 + u * 0.32;
-    if (u < 0.68 && rr > maxR * 0.76 && R() < 0.055) {
+    if (u < 0.65 && rr > maxR * 0.78 && R() < 0.050) {
       add([cx * rr, y, sz * rr], [cx * 0.30, 0.95, sz * 0.30], [0.88, 0.94, 1.0], t0, 6, null, R());
     } else {
       add([cx * rr, y, sz * rr],
@@ -700,11 +681,11 @@ function buildTree3D() {
     }
   }
 
-  // 2. Cono interno scuro (segue fedelmente il profilo a punta fino alla cima)
-  for (let k = 0; k < 12500; k++) {
-    const y = Y0 + (Y1 - 0.004 - Y0) * R(), phi = R() * TAU, r = 0.62 * envelope(y);
+  // 2. Cono interno scuro (segue fedelmente il profilo conico fino alla cima)
+  for (let k = 0; k < 12800; k++) {
+    const y = Y0 + (Y_TIP - 0.010 - Y0) * R(), phi = R() * TAU, r = 0.62 * envelope(y);
     add([Math.cos(phi) * r, y, Math.sin(phi) * r], [Math.cos(phi), 0.25, Math.sin(phi)],
-        [0.26, 0.26, 0.26], T_GROW[0] + (T_GROW[1] - T_GROW[0]) * (y - Y0) / (Y1 - Y0), 0);
+        [0.26, 0.26, 0.26], T_GROW[0] + (T_GROW[1] - T_GROW[0]) * (y - Y0) / (Y_TIP - Y0), 0);
   }
 
   // 3. Tronco (con disco inferiore chiuso per la rotazione completa da sotto!)
@@ -801,7 +782,7 @@ function buildTree3D() {
     for (const s of bowPts) put([s[0] * 0.028, hh + 0.013 + s[1] * 0.015, s[2] * 0.022], s, rib, true);
   });
 
-  // 7. Stella 3D sfaccettata a 5 punte (bipiramide a 20 facce + supporto dorato innestato sulla cima dell'albero!)
+  // 7. Stella 3D sfaccettata a 5 punte (bipiramide a 20 facce poggiata direttamente sulla punta verde, senza nulla sotto!)
   const starVerts = [
     [0, 0,  STAR_THICK], // 0: punta centrale anteriore
     [0, 0, -STAR_THICK]  // 1: punta centrale posteriore
@@ -829,37 +810,7 @@ function buildTree3D() {
     pushFace(0, aIdx, bIdx); // 10 facce anteriori
     pushFace(1, bIdx, aIdx); // 10 facce posteriori
   }
-  // Puntale dorato 3D scolpito (base conica svasata che calza la punta verde + sfera ornamentale + collo fino alla stella!)
-  const starStem = [];
-  for (let i = 0; i < 36; i++) {
-    const u = i / 35;
-    const wy = 0.988 + u * 0.086; // 0.988 .. 1.074 (calza la punta verde ed entra nell'incavo a V a 1.068)
-    let rr, ny;
-    if (u < 0.44) {
-      // Base conica svasata del puntale che abbraccia la punta verde dell'albero
-      const s = u / 0.44;
-      rr = 0.023 * (1 - s * 0.56); // 0.023 -> 0.0101
-      ny = 0.35;
-    } else if (u < 0.72) {
-      // Piccolo nodo/sfera decorativa classica del puntale natalizio
-      const s = (u - 0.44) / 0.28;
-      const bulb = Math.sin(s * Math.PI);
-      rr = 0.0098 + 0.0074 * bulb;
-      ny = (s - 0.5) * 1.1;
-    } else {
-      // Collo sottile del puntale che sorregge la stella
-      const s = (u - 0.72) / 0.28;
-      rr = 0.0098 * (1 - s * 0.22);
-      ny = 0.15;
-    }
-    const nSeg = rr > 0.014 ? 22 : 16;
-    for (let j = 0; j < nSeg; j++) {
-      const a = (TAU * j) / nSeg + u * 0.45;
-      const nv = norm3([Math.cos(a), ny, Math.sin(a)]);
-      starStem.push([Math.cos(a) * rr, wy, Math.sin(a) * rr, nv[0], nv[1], nv[2]]);
-    }
-  }
-  const star = { verts: starVerts, faces: starFaces, stem: starStem };
+  const star = { verts: starVerts, faces: starFaces };
 
   // 8. Modelli 3D separati per la Slitta di Babbo Natale e per la Renna (cosi' il treno di 5 renne + Rudolph curva lungo la traiettoria 3D!)
   // Ogni punto: [lx, ly, lz, r, g, b, kindS, ph]
@@ -1534,7 +1485,7 @@ function resizeScene() {
 
   STAR_ROW = Math.round(ROWS * (aspect >= 1.15 ? 0.262 : 0.274));
   BASE_ROW = Math.round(ROWS * (aspect >= 1.15 ? 0.875 : 0.860));
-  const pTop = projY(1.095, BASE_TILT), pBot = projY(GROUND, BASE_TILT);
+  const pTop = projY(1.078, BASE_TILT), pBot = projY(GROUND, BASE_TILT);
   SCALE_Y = (BASE_ROW - STAR_ROW) / Math.max(0.1, pTop - pBot);
   SCALE_X = SCALE_Y * CH / CW;
   BASE_ROW_C = STAR_ROW + pTop * SCALE_Y;
@@ -2074,7 +2025,8 @@ function frame(S, t, yaw, qrMorph) {
       const dot = Math.max(0, nxr * LIGHT[0] + nyc * LIGHT[1] + nzc * LIGHT[2]);
       const rim = Math.max(0, nxr * RIM[0] + nyc * RIM[1] + nzc * RIM[2]) ** 2 * 0.30;
       const fresh = (kind === 3 || kind === 7) ? 0 : Math.max(0, 1 - age / 0.62);
-      const shade = Math.min(1.0, Math.max(0.16 + 0.86 * dot + rim * 0.6, fresh));
+      const tipLift = (kind === 0 && Q.py[i] > 0.84) ? Math.min(1, (Q.py[i] - 0.84) / 0.21) * 0.34 : 0;
+      const shade = Math.min(1.0, Math.max(0.16 + 0.86 * dot + rim * 0.6 + tipLift, fresh));
 
       let br, bg, bb;
       if (kind === 0 || kind === 4) {
@@ -2158,47 +2110,16 @@ function frame(S, t, yaw, qrMorph) {
   // 6. Babbo Natale + 5 renne + Rudolph in orbita 3D (arriva per ultimo da fuori schermo!)
   drawSanta3D(S, t, yaw, qrMorph);
 
-  // 7. Stella 3D sfaccettata a 5 punte, montata direttamente sulla cima dell'albero (ruota e si inclina in 3D con l'albero!)
+  // 7. Stella 3D sfaccettata a 5 punte poggiata direttamente sulla punta verde dell'albero (nulla sotto!)
   if (t >= T_STAR && qrMorph < 0.78) {
     const visS = Math.max(0, 1 - qrMorph / 0.78);
     const ageS = t - T_STAR;
     const grow = Math.min(1, ageS / 0.44);
     const growEase = 1 - (1 - grow) ** 3;
     const flash = Math.max(0, 1 - ageS / 1.3) ** 2;
+    const mountY = Y_TIP;
 
-    // 7a. Puntale dorato 3D scolpito (cono svasato + sfera + collo) calzato sulla punta dell'albero
-    const mountY = 0.988;
-    for (let i = 0; i < star.stem.length; i++) {
-      const sp = star.stem[i];
-      const lx = sp[0] * growEase;
-      const ly = mountY + (sp[1] - mountY) * growEase;
-      const lz = sp[2] * growEase;
-      const xr = lx * ca - lz * sa, zr = lx * sa + lz * ca;
-      const dy = (ly - PIVOT_Y) * flatten;
-      const yc = dy * CT + zr * ST, zc = -dy * ST + zr * CT;
-      const pr = D_CAM / Math.max(0.45, D_CAM - zc);
-      const c = Math.round(COLS / 2 + xr * pr * SCALE_X);
-      const r = Math.round(ROW_C - yc * pr * SCALE_Y);
-      if (c < 1 || c >= COLS - 1 || r < 1 || r >= ROWS - 1) continue;
-      const ci = r * COLS + c;
-      const zt = zc + 0.042;
-      if (zt <= zbuf[ci]) continue;
-      zbuf[ci] = zt;
-      const nxr = sp[3] * ca - sp[5] * sa, nzr = sp[3] * sa + sp[5] * ca;
-      const nyc = sp[4] * CT + nzr * ST, nzc = -sp[4] * ST + nzr * CT;
-      const dot = Math.max(0, nxr * LIGHT[0] + nyc * LIGHT[1] + nzc * LIGHT[2]);
-      const rim = Math.max(0, nxr * RIM[0] + nyc * RIM[1] + nzc * RIM[2]) ** 2 * 0.35;
-      const shade = Math.min(1.18, 0.56 + 0.48 * dot + rim);
-      const code = shade > 0.96 ? 64 : shade > 0.78 ? 35 : shade > 0.62 ? 61 : 37; // @ # = %
-      const wh = Math.min(0.65, Math.max(0, shade - 0.84) * 1.4 + flash * 0.55);
-      const lum = Math.min(1, shade) * visS;
-      setCell(ci, code,
-        Math.min(1, (starC[0] * (1 - wh) + wh) * lum),
-        Math.min(1, (starC[1] * (1 - wh) + wh) * lum),
-        Math.min(1, (starC[2] * (1 - wh) + wh) * lum));
-    }
-
-    // 7b. Proiezione 3D dei 12 vertici della stella nello stesso identico spazio dell'albero (yaw `a`, tilt `CT/ST`, `flatten`)
+    // 7a. Proiezione 3D dei 12 vertici della stella nello stesso identico spazio dell'albero (yaw `a`, tilt `CT/ST`, `flatten`)
     const pvX = new Float32Array(12);
     const pvY = new Float32Array(12);
     const pvZ = new Float32Array(12);
@@ -2691,11 +2612,9 @@ const canvas = document.getElementById("c"), ctx = canvas.getContext("2d");
 const studioPanel = document.getElementById("studioPanel");
 const btnStudio = document.getElementById("btnStudio");
 const btnQrMode = document.getElementById("btnQrMode");
-const btnMusic = document.getElementById("btnMusic");
 const btnToggleQrInner = document.getElementById("btnToggleQrInner");
 const btnPause = document.getElementById("btnPause");
 const hintPill = document.getElementById("hintPill");
-const musicPill = document.getElementById("musicPill");
 
 loadColorsFromUrl();
 const S3D = buildTree3D();
@@ -2710,14 +2629,6 @@ let qrTarget = 0, qrMorph = 0; // 0 = Albero 3D, 1 = Vista Top-Down QR Code (com
 let dragging = false, dragX = 0, dragY = 0, moved = false;
 
 const QS = new URLSearchParams(location.search);
-const YT_VIDEO_ID = "GcvUtNC-V8E";
-const IS_HTTP = location.protocol === "http:" || location.protocol === "https:";
-const IS_STATIC_SHOT = QS.has("t");
-let musicWanted = true;       // melodia attiva di default (si avvia subito o al primo click/tocco per policy browser)
-let musicPlaying = false;
-let gestureUnlocked = false;
-let ytPlayer = null, ytReady = false, ytFailed = !IS_HTTP;
-let ytWatchdog = null;
 if (QS.has("t")) { t = +QS.get("t"); paused = true; }
 if (QS.has("tilt")) { userTilt = clampUserTilt(+QS.get("tilt")); lastInteractMs = performance.now(); }
 if (QS.has("yaw"))  { userYaw = +QS.get("yaw");   lastInteractMs = performance.now(); }
@@ -2735,7 +2646,6 @@ function updateQrButtons() {
   btnQrMode.classList.toggle("active", isQr);
   btnToggleQrInner.textContent = isQr ? "[TORNA ALL'ALBERO]" : "[VISTA QR 3D]";
   hintPill.classList.toggle("visible", isQr);
-  if (typeof syncMusicUI === "function") syncMusicUI();
 }
 
 function toggleQrMode() {
@@ -2860,7 +2770,6 @@ addEventListener("keydown", e => {
   if (e.code === "KeyS")   savePng();
   if (e.code === "KeyQ")   toggleQrMode();
   if (e.code === "KeyC")   btnStudio.click();
-  if (e.code === "KeyM")   toggleMusic();
   if (e.code === "KeyH")   document.getElementById("btnHide").click();
   if (e.code === "KeyF")   spawnBurst(Math.round(COLS * (0.20 + Math.random() * 0.60)), Math.round(ROWS * (0.14 + Math.random() * 0.24)));
   if (e.code === "Escape") { studioPanel.classList.remove("open"); btnStudio.classList.remove("active"); if (qrTarget > 0.5) toggleQrMode(); }
@@ -2909,287 +2818,6 @@ addEventListener("resize", () => {
   clearTimeout(resizeTimer);
   resizeTimer = setTimeout(resizeScene, 70);
 });
-
-// ---- Musica di sottofondo in loop: YouTube IFrame API (GcvUtNC-V8E — We Wish You a Merry Christmas Piano) ----
-// + fallback Web Audio Piano integrato (stessa melodia in loop se offline / file:// / embed bloccato!)
-// Fallback Web Audio Piano (We Wish You a Merry Christmas in Sol Maggiore, 3/4, loop continuo)
-const PianoFallback = (() => {
-  let ctxA = null, master = null, timer = null, active = false, stepIdx = 0, nextAt = 0;
-  const BEAT = 0.48; // ~125 BPM morbido da pianoforte natalizio
-  const hz = (midi) => 440 * Math.pow(2, (midi - 69) / 12);
-  // Sequenza: [beatOffset, durBeats, midiMelody, midiChordArray]
-  const SCORE = [
-    // Frase 1: We wish you a Merry Christmas
-    [0,   1,   62, [55, 59]], [1,   1,   67, [43, 55, 59]], [2,   0.5, 67, null], [2.5, 0.5, 69, null],
-    [3,   0.5, 67, [55, 59]], [3.5, 0.5, 66, null], [4,   1,   64, [40, 52, 55]], [5,   1,   64, [52, 55]],
-    // Frase 2: We wish you a Merry Christmas
-    [6,   1,   64, [52, 57]], [7,   1,   69, [45, 52, 57]], [8,   0.5, 69, null], [8.5, 0.5, 71, null],
-    [9,   0.5, 69, [57, 60]], [9.5, 0.5, 67, null], [10,  1,   66, [50, 54, 57]], [11,  1,   62, [50, 57]],
-    // Frase 3: We wish you a Merry Christmas
-    [12,  1,   62, [50, 54]], [13,  1,   71, [47, 54, 59]], [14,  0.5, 71, null], [14.5,0.5, 72, null],
-    [15,  0.5, 71, [59, 62]], [15.5,0.5, 69, null], [16,  1,   67, [48, 55, 60]], [17,  1,   64, [52, 55]],
-    // Frase 4: And a Happy New Year!
-    [18,  0.5, 62, [50, 54]], [18.5,0.5, 62, null], [19,  1,   64, [48, 55, 60]], [20,  1,   69, [50, 57, 60]],
-    [21,  1,   66, [50, 54, 57]], [22,  2,   67, [43, 55, 59]],
-    // Sezione B: Good tidings we bring to you and your kin...
-    [24,  1,   62, [55, 59]], [25,  1,   67, [43, 55, 59]], [26,  1,   67, [55, 59]], [27,  1,   67, [55, 59]],
-    [28,  2,   66, [50, 54, 57]], [30,  1,   66, [50, 57]], [31,  1,   67, [40, 52, 55]], [32,  1,   66, [54, 57]],
-    [33,  1,   64, [45, 52, 57]], [34,  2,   62, [50, 54, 57]],
-    // Good tidings for Christmas and a Happy New Year!
-    [36,  1,   69, [50, 57]], [37,  1,   71, [43, 55, 59]], [38,  1,   69, [50, 54, 57]], [39,  1,   67, [48, 55, 60]],
-    [40,  1,   74, [47, 55, 59]], [41,  1,   62, [50, 54]], [42,  0.5, 62, [50, 54]], [42.5,0.5, 62, null],
-    [43,  1,   64, [48, 55, 60]], [44,  1,   69, [50, 57, 60]], [45,  1,   66, [50, 54, 57]], [46,  2.5, 67, [43, 55, 59]]
-  ];
-  const LOOP_BEATS = 49.5;
-
-  function playNote(freq, startT, dur, vel) {
-    if (!ctxA || !master) return;
-    const g = ctxA.createGain();
-    const flt = ctxA.createBiquadFilter();
-    flt.type = "lowpass";
-    flt.frequency.setValueAtTime(Math.min(3600, freq * 5.2), startT);
-    flt.frequency.exponentialRampToValueAtTime(Math.max(420, freq * 1.4), startT + dur + 0.4);
-    const o1 = ctxA.createOscillator(), o2 = ctxA.createOscillator();
-    o1.type = "triangle"; o1.frequency.setValueAtTime(freq, startT);
-    o2.type = "sine";     o2.frequency.setValueAtTime(freq * 2, startT);
-    const g2 = ctxA.createGain(); g2.gain.setValueAtTime(0.16, startT);
-    o1.connect(flt); o2.connect(g2); g2.connect(flt);
-    flt.connect(g); g.connect(master);
-    g.gain.setValueAtTime(0.0001, startT);
-    g.gain.linearRampToValueAtTime(vel, startT + 0.014);
-    g.gain.exponentialRampToValueAtTime(vel * 0.42, startT + Math.min(0.28, dur * 0.6));
-    g.gain.exponentialRampToValueAtTime(0.0001, startT + dur + 0.55);
-    o1.start(startT); o2.start(startT);
-    o1.stop(startT + dur + 0.6); o2.stop(startT + dur + 0.6);
-  }
-
-  function tick() {
-    if (!active || !ctxA) return;
-    while (nextAt < ctxA.currentTime + 0.35) {
-      const ev = SCORE[stepIdx];
-      const nextEv = SCORE[(stepIdx + 1) % SCORE.length];
-      const deltaBeats = stepIdx + 1 < SCORE.length ? (nextEv[0] - ev[0]) : (LOOP_BEATS - ev[0]);
-      playNote(hz(ev[2]), nextAt, ev[1] * BEAT * 1.08, 0.19);
-      if (ev[3]) {
-        for (let k = 0; k < ev[3].length; k++) {
-          playNote(hz(ev[3][k]), nextAt + k * 0.025, Math.max(0.7, ev[1] * BEAT * 1.4), 0.075);
-        }
-      }
-      nextAt += deltaBeats * BEAT;
-      stepIdx = (stepIdx + 1) % SCORE.length;
-    }
-  }
-
-  return {
-    start() {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return false;
-      if (!ctxA) {
-        ctxA = new AC();
-        master = ctxA.createGain();
-        master.gain.value = 0.68;
-        master.connect(ctxA.destination);
-      }
-      if (ctxA.state === "suspended") ctxA.resume().catch(() => {});
-      if (active) return true;
-      active = true;
-      stepIdx = 0;
-      nextAt = ctxA.currentTime + 0.06;
-      tick();
-      timer = setInterval(tick, 90);
-      return true;
-    },
-    stop() {
-      active = false;
-      if (timer) { clearInterval(timer); timer = null; }
-    },
-    isActive() { return active; }
-  };
-})();
-
-function syncMusicUI() {
-  const showHint = !IS_STATIC_SHOT && musicWanted && !musicPlaying && qrTarget < 0.5;
-  musicPill.classList.toggle("visible", showHint);
-  if (musicPlaying) {
-    btnMusic.textContent = "[♪ ON]";
-    btnMusic.classList.add("active");
-    btnMusic.classList.remove("gold");
-  } else if (musicWanted) {
-    btnMusic.textContent = "[♪]";
-    btnMusic.classList.remove("active");
-    btnMusic.classList.add("gold");
-  } else {
-    btnMusic.textContent = "[♪ OFF]";
-    btnMusic.classList.remove("active", "gold");
-  }
-}
-
-function clearYtWatchdog() {
-  if (ytWatchdog) { clearTimeout(ytWatchdog); ytWatchdog = null; }
-}
-
-function startFallbackPiano() {
-  if (!musicWanted) return;
-  if (PianoFallback.start()) {
-    musicPlaying = true;
-    syncMusicUI();
-  }
-}
-
-function startMusic(fromUserGesture = false) {
-  if (!musicWanted) return;
-  if (fromUserGesture) gestureUnlocked = true;
-  if (ytReady && !ytFailed && ytPlayer) {
-    try {
-      ytPlayer.unMute();
-      ytPlayer.setVolume(48);
-      ytPlayer.playVideo();
-      if (fromUserGesture) {
-        clearYtWatchdog();
-        ytWatchdog = setTimeout(() => {
-          if (musicWanted && !musicPlaying) startFallbackPiano();
-        }, 2800);
-      }
-    } catch (_) {
-      ytFailed = true;
-      if (fromUserGesture) startFallbackPiano();
-    }
-  } else if (ytFailed) {
-    if (fromUserGesture) startFallbackPiano();
-  } else if (fromUserGesture) {
-    // YouTube API ancora in caricamento: attiva il watchdog verso il piano fallback se non risponde entro 3s
-    clearYtWatchdog();
-    ytWatchdog = setTimeout(() => {
-      if (musicWanted && !musicPlaying) startFallbackPiano();
-    }, 3000);
-  }
-  syncMusicUI();
-}
-
-function stopMusic() {
-  clearYtWatchdog();
-  musicPlaying = false;
-  PianoFallback.stop();
-  if (ytPlayer && ytReady) {
-    try { ytPlayer.pauseVideo(); } catch (_) {}
-  }
-  syncMusicUI();
-}
-
-function toggleMusic() {
-  musicWanted = !musicWanted;
-  if (musicWanted) startMusic(true);
-  else stopMusic();
-}
-
-btnMusic.addEventListener("click", e => {
-  e.stopPropagation();
-  toggleMusic();
-});
-musicPill.addEventListener("click", e => {
-  e.stopPropagation();
-  musicWanted = true;
-  startMusic(true);
-});
-
-// Sblocca l'audio al primo gesto dell'utente ovunque sulla pagina (standard autoplay policy browser)
-let lastUnlockTry = 0;
-function onFirstGesture(e) {
-  if (e && e.target && (e.target.id === "btnMusic" || e.target.id === "musicPill")) return;
-  if (musicPlaying) {
-    removeEventListener("pointerdown", onFirstGesture, true);
-    removeEventListener("click", onFirstGesture, true);
-    removeEventListener("keydown", onFirstGesture, true);
-    return;
-  }
-  const nowMs = performance.now();
-  if (musicWanted && nowMs - lastUnlockTry > 450) {
-    lastUnlockTry = nowMs;
-    startMusic(true);
-  }
-}
-if (!IS_STATIC_SHOT) {
-  addEventListener("pointerdown", onFirstGesture, true);
-  addEventListener("click", onFirstGesture, true);
-  addEventListener("keydown", onFirstGesture, true);
-}
-
-// Inizializza il player YouTube ufficiale su http/https con referrerpolicy strict-origin-when-cross-origin
-function initYouTubeMusic() {
-  if (IS_STATIC_SHOT || !IS_HTTP) {
-    ytFailed = true;
-    syncMusicUI();
-    return;
-  }
-  const wrap = document.getElementById("ytBgWrap");
-  if (!wrap) return;
-  const iframe = document.createElement("iframe");
-  iframe.id = "ytBgFrame";
-  iframe.width = "200";
-  iframe.height = "113";
-  iframe.frameBorder = "0";
-  iframe.allow = "autoplay; encrypted-media; picture-in-picture";
-  iframe.referrerPolicy = "strict-origin-when-cross-origin";
-  iframe.title = "We Wish You a Merry Christmas - Piano Background";
-  iframe.src = `https://www.youtube.com/embed/${YT_VIDEO_ID}?enablejsapi=1&autoplay=0&loop=1&playlist=${YT_VIDEO_ID}&controls=0&disablekb=1&fs=0&playsinline=1&rel=0&origin=${encodeURIComponent(location.origin)}`;
-  wrap.appendChild(iframe);
-
-  const prevReady = window.onYouTubeIframeAPIReady;
-  window.onYouTubeIframeAPIReady = () => {
-    if (typeof prevReady === "function") try { prevReady(); } catch (_) {}
-    if (!window.YT || !window.YT.Player) return;
-    ytPlayer = new window.YT.Player("ytBgFrame", {
-      events: {
-        onReady() {
-          ytReady = true;
-          try {
-            ytPlayer.setVolume(48);
-            ytPlayer.unMute();
-            if (musicWanted) ytPlayer.playVideo();
-          } catch (_) {}
-          setTimeout(() => {
-            if (musicWanted && !musicPlaying) syncMusicUI();
-          }, 900);
-        },
-        onStateChange(ev) {
-          if (!ev) return;
-          if (ev.data === 1) { // PLAYING
-            clearYtWatchdog();
-            if (PianoFallback.isActive()) PianoFallback.stop();
-            musicPlaying = true;
-            syncMusicUI();
-          } else if (ev.data === 0) { // ENDED -> loop immediato garantito
-            if (musicWanted) {
-              try { ytPlayer.seekTo(0, true); ytPlayer.playVideo(); } catch (_) {}
-            }
-          } else if (ev.data === 2) { // PAUSED
-            if (!PianoFallback.isActive()) {
-              musicPlaying = false;
-              syncMusicUI();
-            }
-          }
-        },
-        onError() {
-          ytFailed = true;
-          if (musicWanted && gestureUnlocked) startFallbackPiano();
-          syncMusicUI();
-        }
-      }
-    });
-  };
-
-  const tag = document.createElement("script");
-  tag.src = "https://www.youtube.com/iframe_api";
-  tag.async = true;
-  tag.onerror = () => {
-    ytFailed = true;
-    if (musicWanted && gestureUnlocked) startFallbackPiano();
-    syncMusicUI();
-  };
-  document.head.appendChild(tag);
-  syncMusicUI();
-}
-initYouTubeMusic();
 
 requestAnimationFrame(render);
 </script>
