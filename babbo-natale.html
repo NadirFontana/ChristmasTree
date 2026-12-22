@@ -372,27 +372,37 @@ function fibSphere(n) {
 // mat: 0=colore fisso, 1=suit (personalizzabile), 2=gold (personalizzabile), 3=nose (glow), 4=fur/white, 5=dark/eye/belt, 6=bell
 // group:
 //   0  = slitta & regali
-//   1  = Babbo Natale busto/braccio sx (si alza in piedi per lanciare i regali, ruota per salutare)
+//   1  = Babbo Natale busto (si alza in piedi per lanciare i regali, ruota per salutare)
 //   2  = Babbo Natale pom-pom cappello (segue la testa + dondola)
-//   3  = Babbo Natale braccio destro (prende e lancia i regali dal sacco <-> saluta!)
-//   4  = Rudolph corpo/collo/collare (si inclina nel galoppo disteso!)
-//   5  = Rudolph testa/corna/orecchie/naso (occhi chiusi mentre corre <-> si gira a salutare!)
-//   6..9 = Rudolph 4 zampe al galoppo disteso
+//   3  = Babbo Natale braccio destro (prende e lancia i regali a destra/sinistra <-> saluta in OH! OH! OH!)
+//   4  = Rudolph corpo/groppa/petto (beccheggia nei 3 saltelli!)
+//   5  = Rudolph testa/corna/orecchie/naso (articolata sulla cima del collo!)
 //   10 = Babbo Natale testa/barba/cappello (si alza con Babbo e si gira a salutare!)
 //   11 = Babbo Natale gambe (si raddrizzano quando si alza in piedi nella slitta!)
-//   12 = Rudolph occhi dedicati (aperti nel saluto, chiusi felici ^/- mentre corre!)
-//   13 = Babbo Natale occhi dedicati (aperti nel saluto OH OH OH, chiusi felici ^/- nel saluto dopo i regali!)
-//   14 = Babbo Natale braccio sinistro (tiene le briglie <-> si alza anche lui nel grande saluto a due braccia post-regali!)
+//   12 = Rudolph occhi dedicati
+//   13 = Babbo Natale occhi dedicati
+//   14 = Babbo Natale braccio sinistro (tiene le briglie dorate)
+//   15 = Rudolph collo + collare + campanellini (articolazione collo indipendente!)
+//   16 = Rudolph codina bianca (scodinzola ad ogni saltello!)
+//   20..31 = Rudolph 4 zampe articolate gerarchicamente (3 segmenti ciascuna: coscia/spalla -> ginocchio/garretto -> stinco -> caviglia/zoccolo!)
 const SANTA_BODY_PIVOT = [-0.325, 0.425, 0.0];
 const SANTA_HEAD_PIVOT = [-0.315, 0.535, 0.0];
 const SANTA_SHOULDER   = [-0.30,  0.505,  0.095];
 const SANTA_L_SHOULDER = [-0.30,  0.500, -0.092];
 const RUD_BODY_PIVOT   = [ 0.340, 0.390, 0.0];
-const RUD_HEAD_PIVOT   = [ 0.475, 0.505, 0.0];
-const RUD_LEG_FL       = [ 0.435, 0.345,  0.048];
-const RUD_LEG_FR       = [ 0.435, 0.345, -0.048];
-const RUD_LEG_BL       = [ 0.235, 0.355,  0.048];
-const RUD_LEG_BR       = [ 0.235, 0.355, -0.048];
+const RUD_NECK_PIVOT   = [ 0.435, 0.430, 0.0];
+const RUD_HEAD_PIVOT   = [ 0.492, 0.542, 0.0];
+const RUD_TAIL_PIVOT   = [ 0.184, 0.432, 0.0];
+const RUD_LEGS = [
+  // 0: Anteriore sinistra (lato camera z = +0.052)
+  { hip: [0.432, 0.352,  0.052], knee: [0.450, 0.248,  0.052], ankle: [0.460, 0.156,  0.052], hoof: [0.478, 0.128,  0.052], isFront: true,  side:  1 },
+  // 1: Anteriore destra (lato interno z = -0.052)
+  { hip: [0.432, 0.352, -0.052], knee: [0.450, 0.248, -0.052], ankle: [0.460, 0.156, -0.052], hoof: [0.478, 0.128, -0.052], isFront: true,  side: -1 },
+  // 2: Posteriore sinistra (lato camera z = +0.052)
+  { hip: [0.238, 0.362,  0.052], knee: [0.205, 0.248,  0.052], ankle: [0.202, 0.156,  0.052], hoof: [0.220, 0.128,  0.052], isFront: false, side:  1 },
+  // 3: Posteriore destra (lato interno z = -0.052)
+  { hip: [0.238, 0.362, -0.052], knee: [0.205, 0.248, -0.052], ankle: [0.202, 0.156, -0.052], hoof: [0.220, 0.128, -0.052], isFront: false, side: -1 }
+];
 
 function buildHeroScene3D() {
   const R = rng(251226);
@@ -659,26 +669,26 @@ function buildHeroScene3D() {
     const isBelly = s[1] < -0.35 || (s[0] > 0.62 && s[1] < 0.25);
     pushPt(x, y, z, [s[0] / 0.148, s[1] / 0.078, s[2] / 0.072], isBelly ? DEER_L : DEER, 0, 4);
   }
-  // Groppa & petto scolpiti + codina bianca soffice!
+  // Groppa & petto scolpiti + codina bianca articolata (group 16)!
   addEllipsoid(0.225, 0.405, 0.0, 0.072, 0.068, 0.068, 140, DEER,   0, 4);
   addEllipsoid(0.435, 0.415, 0.0, 0.068, 0.068, 0.066, 150, DEER_L, 0, 4);
-  addEllipsoid(0.175, 0.445, 0.0, 0.028, 0.024, 0.022,  64, WHITE,  4, 4); // codina bianca
+  addEllipsoid(0.172, 0.448, 0.0, 0.030, 0.025, 0.023,  72, WHITE,  4, 16); // codina bianca articolata!
 
-  // Collo elegante che sale dal petto fino alla testa
-  addTube([0.435, 0.430, 0.0], [0.495, 0.555, 0.0], 0.056, 0.042, 12, 16, DEER, 0, 4);
-  // Collare natalizio rosso con 3 campanellini dorati scintillanti!
+  // Collo elegante articolato (group 15 -> si inarca fiero ad ogni saltello!)
+  addTube(RUD_NECK_PIVOT, [0.495, 0.555, 0.0], 0.056, 0.042, 12, 16, DEER, 0, 15);
+  // Collare natalizio rosso con 3 campanellini dorati scintillanti (segue il collo!)
   for (let i = 0; i < 32; i++) {
     const a = (TAU * i) / 32;
     const cx = 0.455 + Math.cos(a) * 0.052;
     const cy = 0.460 - Math.cos(a) * 0.018;
     const cz = Math.sin(a) * 0.056;
-    pushPt(cx, cy, cz, [Math.cos(a), 0.1, Math.sin(a)], RED, 1, 4);
-    pushPt(cx, cy + 0.012, cz, [Math.cos(a), 0.2, Math.sin(a)], RED, 1, 4);
+    pushPt(cx, cy, cz, [Math.cos(a), 0.1, Math.sin(a)], RED, 1, 15);
+    pushPt(cx, cy + 0.012, cz, [Math.cos(a), 0.2, Math.sin(a)], RED, 1, 15);
   }
   // Campanellini dorati attorno al collare
   for (const ang of [-0.9, 0.0, 0.9]) {
     addEllipsoid(0.462 + Math.cos(ang) * 0.058, 0.445 - Math.cos(ang) * 0.016, Math.sin(ang) * 0.060,
-      0.016, 0.016, 0.016, 36, GOLD, 6, 4, () => ang);
+      0.016, 0.016, 0.016, 36, GOLD, 6, 15, () => ang);
   }
   // Fascia rossa/oro sul dorso (sella/finimento per le briglie)
   for (let i = 0; i < 28; i++) {
@@ -727,18 +737,21 @@ function buildHeroScene3D() {
   // NASO ROSSO LUMINOSO DI RUDOLPH (mat=3 -> glow e luce rossa personalizzabile!)
   addEllipsoid(0.642, 0.562, 0.0, 0.031, 0.029, 0.029, 130, RED, 3, 5);
 
-  // 4 ZAMPE ARTICOLATE AL TROTTO FESTOSO (groups 6, 7, 8, 9)
-  const buildLeg = (hip, knee, ankle, hoof, group) => {
-    addTube(hip,   knee,  0.030, 0.021, 9, 12, DEER, 0, group);
-    addTube(knee,  ankle, 0.020, 0.016, 9, 12, DEER, 0, group);
-    addTube(ankle, hoof,  0.017, 0.019, 5, 10, HOOF, 7, group);
-  };
-  // Anteriori (prancing / slanciate in avanti)
-  buildLeg(RUD_LEG_FL, [0.470, 0.250,  0.050], [0.495, 0.155,  0.050], [0.512, 0.132,  0.050], 6);
-  buildLeg(RUD_LEG_FR, [0.455, 0.245, -0.050], [0.435, 0.150, -0.050], [0.448, 0.128, -0.050], 7);
-  // Posteriori (spinta elegante)
-  buildLeg(RUD_LEG_BL, [0.205, 0.255,  0.050], [0.168, 0.160,  0.050], [0.155, 0.135,  0.050], 8);
-  buildLeg(RUD_LEG_BR, [0.220, 0.252, -0.050], [0.195, 0.155, -0.050], [0.185, 0.130, -0.050], 9);
+  // 4 ZAMPE ARTICOLATE CON GIUNTI VERI (spalla/anca -> ginocchio/garretto -> stinco -> caviglia -> zoccolo!)
+  // Ogni zampa ha 3 gruppi indipendenti (20+i*3: segmento superiore + sfera articolare; +1: stinco + nodello; +2: pastorale + zoccolo)
+  for (let li = 0; li < RUD_LEGS.length; li++) {
+    const L = RUD_LEGS[li];
+    const gBase = 20 + li * 3;
+    const rTop = L.isFront ? 0.032 : 0.037;
+    // 1. Segmento superiore (omero/femore) + articolazione del ginocchio/garretto scolpita!
+    addTube(L.hip, L.knee, rTop, 0.022, 10, 12, DEER, 0, gBase);
+    addEllipsoid(L.knee[0], L.knee[1], L.knee[2], 0.023, 0.023, 0.022, 54, DEER_L, 0, gBase);
+    // 2. Segmento inferiore (stinco/metatarso) + articolazione del nodello/caviglia!
+    addTube(L.knee, L.ankle, 0.021, 0.015, 10, 12, DEER, 0, gBase + 1);
+    addEllipsoid(L.ankle[0], L.ankle[1], L.ankle[2], 0.017, 0.017, 0.017, 40, DEER_L, 0, gBase + 1);
+    // 3. Pastorale e zoccolo articolato!
+    addTube(L.ankle, L.hoof, 0.016, 0.021, 6, 10, HOOF, 7, gBase + 2);
+  }
 
   // Converte in Float32Array per prestazioni 60fps fluidissime
   const N = pts.length;
@@ -1320,28 +1333,24 @@ function setCell(i, code, r, g, b) {
 }
 
 // ---- Loop alternato delle animazioni di Babbo Natale e Rudolph ----
-// Dopo l'assestamento al centro (T_SETTLE = 5.8s), il loop alterna fluidamente 3 atti ogni 18.0s:
-//   ATTO 1 (0.0 .. 6.6s): Babbo Natale SI ALZA IN PIEDI sulla slitta, pesca dal sacco e LANCIA 4 regali 3D
-//                         alternativamente A DESTRA E A SINISTRA (+1, -1, +1, -1);
-//                         nel frattempo Rudolph CORRE A PIENO GALOPPO (senza saltellare) CON GLI OCCHI CHIUSI!
-//   ATTO 2 (6.6 .. 10.6s): SALUTO POST-REGALI (DIVERSO dall'altro!): ancora in piedi, Babbo si gira verso chi guarda,
-//                          CHIUDE GLI OCCHI FELICE (^ ^), annuisce affettuoso e fa un ampio saluto solenne con scintille
-//                          (senza OH! OH! OH!) prima di risedersi; Rudolph rallenta, riapre gli occhi e saluta!
-//   ATTO 3 (11.4 .. 16.8s): SALUTO CLASSICO "OH! OH! OH!": seduto sulla slitta, Babbo (occhi APERTI) e Rudolph
-//                           (occhi APERTI) si girano verso chi guarda; Babbo ride e saluta vivace mentre le 3 scritte 3D
-//                           "OH!" compaiono una dopo l'altra e rimangono indietro nel cielo!
-const LOOP_START       = 6.20;
-const LOOP_PERIOD      = 18.0;
-const THROW_END        = 6.60;
-const POST_GREET_START = 6.60;
-const POST_GREET_END   = 10.60;
-const OH_GREET_START   = 11.40;
-const OH_GREET_END     = 16.80;
-const THROW_TIMES      = [0.95, 2.20, 3.45, 4.70]; // 4 lanci alternati Destra, Sinistra, Destra, Sinistra
-const THROW_DIRS       = [1, -1, 1, -1];           // +1 = destra, -1 = sinistra
-const GIFT_LIFE        = 2.15;
-const OH_SPAWNS        = [0.45, 1.45, 2.45];       // 3 "OH!" uno dopo l'altro nell'Atto 3
-const OH_LIFE          = 3.15;
+// Dopo l'assestamento al centro (T_SETTLE = 5.8s), il loop alterna fluidamente 2 atti ogni 13.8s:
+//   ATTO 1 (0.0 .. 6.4s): Babbo Natale SI ALZA IN PIEDI sulla slitta e LANCIA 4 regali 3D alternativamente
+//                         A DESTRA E A SINISTRA (+1, -1, +1, -1), poi si risiede tranquillo (nessun saluto alla fine!);
+//                         nel frattempo Rudolph NON corre ma fa 3 SALTELLI ARTICOLATI (ginocchia, garretti, caviglie, collo e coda)!
+//   ATTO 2 (6.8 .. 12.6s): SALUTO "OH! OH! OH!": seduto sulla slitta, Babbo e Rudolph si girano verso chi guarda;
+//                          Babbo ride e saluta mentre le 3 scritte 3D "OH!" compaiono una dopo l'altra e rimangono indietro!
+const LOOP_START  = 6.20;
+const LOOP_PERIOD = 13.8;
+const THROW_END   = 6.40;
+const GREET_START = 6.80;
+const GREET_END   = 12.60;
+const THROW_TIMES = [0.85, 2.05, 3.25, 4.45]; // 4 lanci alternati Destra, Sinistra, Destra, Sinistra
+const THROW_DIRS  = [1, -1, 1, -1];           // +1 = destra, -1 = sinistra
+const HOP_TIMES   = [0.70, 2.50, 4.30];       // Esattamente 3 saltelli articolati di Rudolph!
+const HOP_DUR     = 1.30;
+const GIFT_LIFE   = 2.10;
+const OH_SPAWNS   = [0.45, 1.45, 2.45];       // 3 "OH!" uno dopo l'altro nell'Atto 2
+const OH_LIFE     = 3.15;
 const THROW_PALETTES = [
   [RED,   GOLD],
   [GREEN, GOLD],
@@ -1368,8 +1377,7 @@ const OH_GLYPH_COMPACT = [
 
 function computeSceneActs(curT) {
   let throwAge = -1;
-  let postGreetAge = -1;
-  let greetAge = -1; // Atto 3 ("OH! OH! OH!") o saluto manuale
+  let greetAge = -1; // Atto 2 ("OH! OH! OH!") o saluto manuale
   let cycleIdx = 0;
   let relCyc = -1;
 
@@ -1381,39 +1389,43 @@ function computeSceneActs(curT) {
     relCyc = rel % LOOP_PERIOD;
     if (relCyc < THROW_END) {
       throwAge = relCyc;
-    } else if (relCyc >= POST_GREET_START && relCyc < POST_GREET_END) {
-      postGreetAge = relCyc - POST_GREET_START;
-    } else if (relCyc >= OH_GREET_START && relCyc < OH_GREET_END) {
-      greetAge = relCyc - OH_GREET_START;
+    } else if (relCyc >= GREET_START && relCyc < GREET_END) {
+      greetAge = relCyc - GREET_START;
     }
   }
 
-  // ---- ATTO 1: Babbo Natale si alza in piedi & lancia i regali A DESTRA E A SINISTRA; Rudolph corre con gli occhi chiusi! ----
-  let standAmt = 0;       // 0 = seduto, 1 = in piedi nella slitta!
-  let runAmt = 0;         // 0 = planata calma, 1 = corsa al galoppo disteso (occhi chiusi!)
+  // ---- ATTO 1: Babbo si alza e lancia regali A DESTRA E A SINISTRA (poi si risiede senza salutare); Rudolph fa 3 saltelli articolati! ----
+  let standAmt = 0;
   let throwArmAng = 0;
   let holdingGiftIdx = -1;
-  let throwHeadAim = 0;   // sguardo verso il sacco / sinistra o verso destra durante ciascun lancio!
-  let throwBodyTwist = 0; // leggera torsione del busto verso destra o sinistra nel lancio!
+  let throwHeadAim = 0;
+  let throwBodyTwist = 0;
+  let activeHopIdx = -1;
+  let hopU = -1; // 0..1 dentro uno dei 3 saltelli di Rudolph!
   const throwActive = throwAge >= 0;
 
   if (throwActive) {
-    // Babbo si alza fluido in 0.60s e resta in piedi per tutti e 4 i lanci fino al saluto post-regali
-    if (throwAge < 0.60) {
-      const s = throwAge / 0.60;
-      standAmt = s * s * (3 - 2 * s);
-    } else {
-      standAmt = 1.0;
-    }
-    // Rudolph corre a galoppo pieno durante tutta la fase lancio regali
+    // Babbo si alza in 0.55s, lancia tutti e 4 i regali, poi si risiede pulito senza salutare!
     if (throwAge < 0.55) {
       const s = throwAge / 0.55;
-      runAmt = s * s * (3 - 2 * s);
-    } else if (throwAge > THROW_END - 0.75) {
-      const s = Math.max(0, (THROW_END - throwAge) / 0.75);
-      runAmt = s * s * (3 - 2 * s);
+      standAmt = s * s * (3 - 2 * s);
+    } else if (throwAge <= 5.05) {
+      standAmt = 1.0;
+    } else if (throwAge < 5.95) {
+      const s = (5.95 - throwAge) / 0.90;
+      standAmt = s * s * (3 - 2 * s);
     } else {
-      runAmt = 1.0;
+      standAmt = 0.0;
+    }
+
+    // Identifica quale dei 3 saltelli articolati sta facendo Rudolph
+    for (let h = 0; h < HOP_TIMES.length; h++) {
+      const d = throwAge - HOP_TIMES[h];
+      if (d >= 0 && d <= HOP_DUR) {
+        activeHopIdx = h;
+        hopU = d / HOP_DUR;
+        break;
+      }
     }
 
     // Gesto del braccio destro per prendere dal sacco e lanciare alternativamente a DESTRA (+1) e a SINISTRA (-1)!
@@ -1445,7 +1457,7 @@ function computeSceneActs(curT) {
             throwBodyTwist = 0.24 * (1 - e);
           }
         } else {
-          // LANCIO A SINISTRA: pesca dal sacco (+1.52) -> carica in avanti (-0.28) -> lancio alto ad arco verso SINISTRA (+1.22)!
+          // LANCIO A SINISTRA: pesca dal sacco (+1.52) -> carica in avanti (-0.26) -> lancio alto ad arco verso SINISTRA (+1.24)!
           if (d < -0.22) {
             const s = (d + 0.52) / 0.30;
             const e = s * s * (3 - 2 * s);
@@ -1464,7 +1476,7 @@ function computeSceneActs(curT) {
             const s = (d + 0.06) / 0.24;
             const e = s * s * (3 - 2 * s);
             throwArmAng = -0.26 * (1 - e) + 1.24 * e;
-            throwHeadAim = 0.12 * (1 - e) - 0.72 * e;   // gira lo sguardo verso il lancio a sinistra!
+            throwHeadAim = 0.12 * (1 - e) - 0.72 * e;
             throwBodyTwist = 0.14 * (1 - e) - 0.34 * e;
             if (d < 0.0) holdingGiftIdx = (cycleIdx * 4 + k) % THROW_PALETTES.length;
           } else {
@@ -1480,42 +1492,18 @@ function computeSceneActs(curT) {
     }
   }
 
-  // ---- ATTO 2: SALUTO POST-REGALI (in piedi, Babbo CHIUDE GLI OCCHI felice, ampio saluto affettuoso con scintille!) ----
-  let postGreetTurn = 0, santaEyesClosed = false, postGreetNod = 0;
-  if (postGreetAge >= 0) {
-    const pDur = POST_GREET_END - POST_GREET_START; // 4.0s
-    if (postGreetAge < 0.65) {
-      const s = postGreetAge / 0.65;
-      postGreetTurn = s * s * (3 - 2 * s);
-    } else if (postGreetAge <= pDur - 0.85) {
-      postGreetTurn = 1.0;
-    } else {
-      const s = Math.max(0, (pDur - postGreetAge) / 0.85);
-      postGreetTurn = s * s * (3 - 2 * s);
-    }
-    // Resta in piedi fiero durante tutto il saluto con gli occhi chiusi, poi si risiede morbido alla fine!
-    if (postGreetAge < 2.85) {
-      standAmt = 1.0;
-    } else {
-      const s = Math.max(0, (pDur - postGreetAge) / (pDur - 2.85));
-      standAmt = s * s * (3 - 2 * s);
-    }
-    santaEyesClosed = postGreetTurn > 0.45;
-    postGreetNod = postGreetTurn * (0.04 + 0.045 * Math.sin(postGreetAge * 3.0));
-  }
-
-  // ---- ATTO 3: SALUTO CLASSICO "OH! OH! OH!" (seduto, occhi APERTI, risata rimbalzante + 3 scritte 3D in scia!) ----
-  let ohGreetTurn = 0, laughBob = 0;
+  // ---- ATTO 2: SALUTO "OH! OH! OH!" (seduto, occhi aperti, risata + 3 scritte 3D in scia) ----
+  let greetTurn = 0, laughBob = 0;
   if (greetAge >= 0) {
     const holdEnd = 3.65, backEnd = 4.60;
     if (greetAge < 0.70) {
       const s = greetAge / 0.70;
-      ohGreetTurn = s * s * (3 - 2 * s);
+      greetTurn = s * s * (3 - 2 * s);
     } else if (greetAge <= holdEnd) {
-      ohGreetTurn = 1.0;
+      greetTurn = 1.0;
     } else if (greetAge < backEnd) {
       const s = (backEnd - greetAge) / (backEnd - holdEnd);
-      ohGreetTurn = s * s * (3 - 2 * s);
+      greetTurn = s * s * (3 - 2 * s);
     }
     for (const beatT of OH_SPAWNS) {
       const d = greetAge - beatT;
@@ -1523,27 +1511,17 @@ function computeSceneActs(curT) {
     }
   }
 
-  const greetTurn = Math.max(postGreetTurn, ohGreetTurn);
-  const postGreetActive = postGreetAge >= 0 && postGreetTurn > 0.02;
-  const ohGreetActive = greetAge >= 0 && greetAge < 4.60;
-
   return {
-    greetActive: ohGreetActive || postGreetActive,
-    ohGreetActive,
-    postGreetActive,
-    postGreetAge,
-    postGreetTurn,
-    postGreetNod,
-    santaEyesClosed,
+    greetActive: greetAge >= 0 && greetAge < 4.60,
     greetAge,
     greetTurn,
-    ohGreetTurn,
     laughBob,
     throwActive,
     throwAge,
     relCyc,
     standAmt,
-    runAmt,
+    activeHopIdx,
+    hopU,
     throwArmAng,
     holdingGiftIdx,
     throwHeadAim,
@@ -1801,15 +1779,16 @@ function sceneMotion(curT) {
   const elap = curT - T_SETTLE;
   const acts = computeSceneActs(curT);
   const baseYaw = HERO_YAW + 0.16 * Math.sin(elap * 0.42);
-  // Saluto: ruota verso chi guarda (+0.26); Corsa & Lancio: profilo eroico fluido (-0.16) senza saltelli!
+  // Saluto OH OH OH: ruota verso chi guarda (+0.26); Lancio & 3 saltelli: profilo 3/4 pulito (-0.18) per mostrare bene le articolazioni!
+  const hopView = acts.throwActive ? 1.0 : 0.0;
   const targetYaw = acts.greetTurn > 0.001
     ? baseYaw * (1 - acts.greetTurn) + 0.26 * acts.greetTurn
-    : baseYaw * (1 - acts.runAmt) + (-0.16) * acts.runAmt;
+    : baseYaw * (1 - hopView * 0.7) + (-0.18) * (hopView * 0.7);
   return {
-    tx: 0.030 * Math.sin(elap * 0.75) * (1 - acts.greetTurn * 0.5) + acts.runAmt * 0.028,
-    ty: 0.022 * Math.sin(elap * 1.95) * (1 - acts.runAmt * 0.5) + acts.greetTurn * 0.015,
-    tz: 0.025 * Math.cos(elap * 0.75) + acts.greetTurn * 0.08,
-    pitch: 0.024 * Math.cos(elap * 1.95) * (1 - acts.greetTurn * 0.6 - acts.runAmt * 0.6),
+    tx: 0.028 * Math.sin(elap * 0.75) * (1 - acts.greetTurn * 0.5),
+    ty: 0.020 * Math.sin(elap * 1.95) * (1 - hopView * 0.4) + acts.greetTurn * 0.015,
+    tz: 0.024 * Math.cos(elap * 0.75) + acts.greetTurn * 0.08,
+    pitch: 0.022 * Math.cos(elap * 1.95) * (1 - acts.greetTurn * 0.6 - hopView * 0.5),
     autoYaw: targetYaw
   };
 }
@@ -1990,84 +1969,176 @@ function frame(Q, t, yawUser) {
     setCell(i, ch, 0.82 * tw, 0.90 * tw, 1.0 * tw);
   }
 
-  // 3. Cinematica viva alternata in 3 atti:
-  //    Atto 1 -> Babbo si alza in piedi e lancia i regali A DESTRA E A SINISTRA; Rudolph corre a galoppo con gli occhi chiusi!
-  //    Atto 2 -> Saluto post-regali DIVERSO: ancora in piedi, Babbo CHIUDE GLI OCCHI felice e saluta ampio con scintille!
-  //    Atto 3 -> Saluto classico OH! OH! OH!: seduto con occhi APERTI + 3 scritte 3D in scia; Rudolph occhi aperti!
+  // 3. Cinematica viva alternata in 2 atti:
+  //    Atto 1 -> Babbo si alza in piedi e lancia 4 regali A DESTRA E A SINISTRA (poi si risiede senza salutare);
+  //              Rudolph NON corre ma fa 3 SALTELLI ARTICOLATI con giunti veri (spalle, ginocchia, garretti, caviglie, collo, coda)!
+  //    Atto 2 -> Saluto "OH! OH! OH!": seduto, Babbo e Rudolph si girano verso chi guarda + 3 scritte 3D in scia!
   const mot = sceneMotion(t);
   const acts = computeSceneActs(t);
   const yaw = mot.autoYaw + yawUser;
   const ca = Math.cos(yaw), sa = Math.sin(yaw);
   const cp = Math.cos(mot.pitch), sp = Math.sin(mot.pitch);
 
-  const standLift = acts.standAmt * 0.115; // Babbo si alza ben saldo e proporzionato in piedi nella slitta!
-  const run = acts.runAmt;
-  const rudEyesClosed = run > 0.35;        // occhi chiusi felici per Rudolph mentre corre a pieno galoppo!
-  const santaEyesClosed = acts.santaEyesClosed; // occhi chiusi felici per Babbo nel saluto post-regali!
+  const standLift = acts.standAmt * 0.115;
 
-  // Rotazione 3D testa & busto di Babbo (segue i lanci dx/sx, poi si volta verso chi guarda nei due saluti!)
+  // Rotazione 3D testa & busto di Babbo (segue i lanci dx/sx, poi si gira per "OH! OH! OH!")
   const santaHeadYaw = acts.greetTurn * 1.15 + acts.throwHeadAim;
   const cSH = Math.cos(santaHeadYaw), sSH = Math.sin(santaHeadYaw);
-  const cSN = Math.cos(acts.postGreetNod), sSN = Math.sin(acts.postGreetNod);
   const santaBodyYaw = acts.greetTurn * 0.34 + acts.throwBodyTwist;
   const cSB = Math.cos(santaBodyYaw), sSB = Math.sin(santaBodyYaw);
   const rudHeadYaw = acts.greetTurn * 1.06;
   const cRH = Math.cos(rudHeadYaw), sRH = Math.sin(rudHeadYaw);
   const laughShiftY = acts.laughBob * 0.018;
 
-  // Braccia di Babbo:
-  //   Atto 1 -> braccio dx lancia regali dx/sx, braccio sx tiene le briglie;
-  //   Atto 2 -> SALUTO POST-REGALI CON OCCHI CHIUSI: ENTRAMBE le braccia si aprono ampie e lente ai lati (mai davanti al viso!);
-  //   Atto 3 -> SALUTO CLASSICO "OH! OH! OH!": braccio sx sulle briglie, braccio dx saluta vivace fuori dal viso!
+  // Braccio destro di Babbo: lancia regali (Atto 1), poi scende a riposo sulla slitta (nessun saluto!), si alza solo in OH! OH! OH!
+  const restArmAng = -1.42 + 0.03 * Math.sin(t * 2.4);
   let armAng;
   if (acts.throwActive) {
-    armAng = acts.throwArmAng;
-  } else if (acts.postGreetActive) {
-    armAng = (-0.30 - 0.28 * Math.sin(acts.postGreetAge * 4.4)) * acts.postGreetTurn;
-  } else if (acts.ohGreetActive) {
-    armAng = -0.26 + Math.sin(t * 10.4) * (0.30 * acts.ohGreetTurn + 0.08);
+    const startMix = acts.throwAge < 0.45 ? (1 - acts.throwAge / 0.45) : 0;
+    const endMix   = acts.throwAge > 5.05 ? Math.min(1, (acts.throwAge - 5.05) / 0.85) : 0;
+    const restMix  = Math.max(startMix * startMix * (3 - 2 * startMix), endMix * endMix * (3 - 2 * endMix));
+    armAng = acts.throwArmAng * (1 - restMix) + restArmAng * restMix;
+  } else if (acts.greetActive) {
+    const wavePose = -0.36 + Math.sin(t * 10.4) * 0.28;
+    armAng = restArmAng * (1 - acts.greetTurn) + wavePose * acts.greetTurn;
   } else {
-    armAng = -0.10 + Math.sin(t * 5.8) * 0.14;
+    armAng = restArmAng;
   }
   const cw = Math.cos(armAng), sw = Math.sin(armAng);
-  // Braccio sinistro: sale ampio a sinistra della testa solo durante l'Atto 2 (saluto con occhi chiusi a braccia aperte!)
-  const lArmAng = acts.postGreetActive
-    ? (2.28 + 0.24 * Math.sin(acts.postGreetAge * 4.4)) * acts.postGreetTurn
-    : 0;
-  const lcw = Math.cos(lArmAng), lsw = Math.sin(lArmAng);
 
-  // RUDOLPH: CORSA A GALOPPO DISTESO (zero saltelli verticali!) <-> saluto calmo verso lo schermo!
-  const strideFreq = 6.2 + run * 6.4; // falcata veloce e fluida da corsa vera!
-  const gallop = t * strideFreq;
-  // Nel galoppo reale: anteriori scattano quasi insieme (sfasati di 0.55 rad) in opposizione ai posteriori!
-  const frontPhaseOff = Math.PI * (1 - run) + 0.55 * run;
-  const backPhaseOff  = Math.PI * (1 - run) + 0.55 * run;
-  const frontAmp = 0.36 + run * 0.58; // allungo in avanti fino a ~+55° e spinta indietro!
-  const backAmp  = 0.32 + run * 0.58; // spinta potente all'indietro delle zampe posteriori!
-  const legAngFL =  frontAmp * Math.sin(gallop)                 + 0.14 * (1 - run) + 0.08 * run;
-  const legAngFR =  frontAmp * Math.sin(gallop + frontPhaseOff) + 0.10 * (1 - run) + 0.05 * run;
-  const legAngBL = -backAmp  * Math.sin(gallop + 0.35)                 - 0.12 - 0.14 * run;
-  const legAngBR = -backAmp  * Math.sin(gallop + 0.35 + backPhaseOff)  - 0.12 - 0.14 * run;
-  const legRot = [
-    [Math.cos(legAngFL), Math.sin(legAngFL), RUD_LEG_FL],
-    [Math.cos(legAngFR), Math.sin(legAngFR), RUD_LEG_FR],
-    [Math.cos(legAngBL), Math.sin(legAngBL), RUD_LEG_BL],
-    [Math.cos(legAngBR), Math.sin(legAngBR), RUD_LEG_BR]
+  // ---- CINEMATICA ARTICOLATA DI RUDOLPH (3 SALTELLI GIOIOSI con giunti veri!) ----
+  // Per ciascuna delle 4 zampe calcola [a1 (spalla/anca), a2 (piega ginocchio/garretto), a3 (piega caviglia/zoccolo)]
+  const gentlePh = t * 4.6;
+  const legAngles = [
+    // Trotto aereo morbido di base con ginocchia articolate (non corsa!)
+    [ 0.24 * Math.sin(gentlePh) + 0.12,        -0.52 * Math.max(0, Math.sin(gentlePh + 0.55)) - 0.10, -0.18 * Math.max(0, Math.sin(gentlePh + 0.55)) ],
+    [ 0.24 * Math.sin(gentlePh + Math.PI) + 0.10, -0.52 * Math.max(0, Math.sin(gentlePh + Math.PI + 0.55)) - 0.10, -0.18 * Math.max(0, Math.sin(gentlePh + Math.PI + 0.55)) ],
+    [-0.22 * Math.sin(gentlePh + 0.4) - 0.06,  -0.36 * Math.max(0, -Math.sin(gentlePh + 0.8)) - 0.08, -0.14 * Math.max(0, -Math.sin(gentlePh + 0.8)) ],
+    [-0.22 * Math.sin(gentlePh + Math.PI + 0.4) - 0.06, -0.36 * Math.max(0, -Math.sin(gentlePh + Math.PI + 0.8)) - 0.08, -0.14 * Math.max(0, -Math.sin(gentlePh + Math.PI + 0.8)) ]
   ];
-  // Leggera inclinazione aerodinamica del busto durante la corsa (niente saltelli su e giu'!)
-  const rudRunPitch = run * (0.11 * Math.sin(gallop - 0.55) - 0.05);
-  const cRP = Math.cos(rudRunPitch), sRP = Math.sin(rudRunPitch);
-  const rudStretchX = run * 0.032; // collo e testa tesi leggermente in avanti nella corsa
-  const headNod = (0.08 - run * 0.04) * Math.sin(gallop * 0.5)
-                + acts.greetTurn * 0.11 * Math.sin(t * 7.5)
-                - run * 0.06; // testa aerodinamica in corsa con occhi chiusi felici!
-  const chN = Math.cos(headNod), shN = Math.sin(headNod);
-  const rudBobY = (0.014 * (1 - run) + 0.008 * run) * Math.sin(gallop + 0.4); // glide piatto, ZERO saltelli!
+  let rudHopY = 0.012 * Math.sin(gentlePh + 0.4);
+  let rudPitch = 0.025 * Math.sin(gentlePh - 0.5);
+  let neckPitch = 0.04 * Math.sin(gentlePh * 0.5);
+  let headNod = 0.06 * Math.sin(gentlePh * 0.5) + acts.greetTurn * 0.11 * Math.sin(t * 7.5);
+  let tailWag = 0.12 * Math.sin(gentlePh * 1.2);
+  let hopSparkBurst = 0;
+
+  if (acts.throwActive) {
+    // Durante i 3 saltelli Rudolph resta composto tra un salto e l'altro (niente corsa!) e poi salta netto 3 volte!
+    rudHopY = 0.005 * Math.sin(t * 3.0);
+    rudPitch = 0.01 * Math.sin(t * 3.0);
+    neckPitch = 0.02 * Math.sin(t * 3.0);
+    headNod = 0.03 * Math.sin(t * 3.0);
+    tailWag = 0.14 * Math.sin(t * 6.0);
+    // Posa composta e fiera sulle 4 zampe tra un saltello e il successivo
+    legAngles[0] = [ 0.10, -0.18, -0.05];
+    legAngles[1] = [ 0.04, -0.14, -0.04];
+    legAngles[2] = [-0.06, -0.14, -0.04];
+    legAngles[3] = [-0.12, -0.18, -0.05];
+
+    if (acts.hopU >= 0) {
+      const u = acts.hopU;
+      if (u < 0.22) {
+        // Fase 1: Caricamento elastico (ginocchia e garretti si piegano per darsi la spinta!)
+        const c = Math.sin((u / 0.22) * Math.PI);
+        rudHopY   = -0.030 * c;
+        rudPitch  = -0.10 * c;
+        neckPitch = -0.14 * c;
+        headNod   =  0.10 * c;
+        tailWag   = -0.22 * c;
+        legAngles[0] = [ 0.30 * c + 0.08, -0.74 * c - 0.14,  0.28 * c];
+        legAngles[1] = [ 0.24 * c + 0.04, -0.66 * c - 0.12,  0.24 * c];
+        legAngles[2] = [ 0.44 * c - 0.04, -0.86 * c - 0.12,  0.34 * c];
+        legAngles[3] = [ 0.38 * c - 0.08, -0.78 * c - 0.14,  0.30 * c];
+        if (u > 0.16) hopSparkBurst = (u - 0.16) / 0.06;
+      } else if (u < 0.78) {
+        // Fase 2: Volo del saltello! Anteriori piegate alte al petto (ginocchio ~95°!), posteriori spingono e si raccolgono!
+        const f = (u - 0.22) / 0.56; // 0..1
+        const air = Math.sin(f * Math.PI);
+        const tuck = Math.sin(Math.min(1, f * 1.18) * Math.PI); // picco di piegatura ginocchia nella prima meta'/apice
+        const landPrep = f > 0.66 ? (f - 0.66) / 0.34 : 0;      // estensione zampe per atterrare morbido
+        const pushOff = f < 0.34 ? Math.sin((f / 0.34) * Math.PI) : 0;
+
+        rudHopY   = 0.142 * (air ** 0.85);
+        rudPitch  = 0.26 * Math.cos(f * Math.PI) * air + 0.07 * air;
+        neckPitch = 0.20 * air - 0.06 * landPrep;
+        headNod   = -0.16 * air + 0.08 * landPrep;
+        tailWag   = 0.48 * air;
+        hopSparkBurst = pushOff * 0.9;
+
+        // Anteriori (FL leggermente piu' alta di FR per far leggere benissimo entrambe le ginocchia piegate in 3D!)
+        legAngles[0] = [
+           0.94 * tuck + 0.26 * landPrep,
+          -1.68 * tuck - 0.24 * landPrep,
+          -0.46 * tuck - 0.08 * landPrep
+        ];
+        legAngles[1] = [
+           0.68 * tuck + 0.18 * landPrep,
+          -1.46 * tuck - 0.20 * landPrep,
+          -0.38 * tuck - 0.06 * landPrep
+        ];
+        // Posteriori (spinta potente all'indietro al decollo -> raccolta elegante del garretto in volo -> preparazione atterraggio)
+        legAngles[2] = [
+          -0.74 * pushOff - 0.54 * (air * (1 - landPrep)) + 0.22 * landPrep,
+           0.30 * pushOff - 0.68 * (air * (1 - landPrep)) - 0.34 * landPrep,
+          -0.42 * air + 0.10 * landPrep
+        ];
+        legAngles[3] = [
+          -0.64 * pushOff - 0.42 * (air * (1 - landPrep)) + 0.16 * landPrep,
+           0.26 * pushOff - 0.58 * (air * (1 - landPrep)) - 0.30 * landPrep,
+          -0.36 * air + 0.08 * landPrep
+        ];
+      } else {
+        // Fase 3: Atterraggio elastico con ammortizzazione morbida delle articolazioni!
+        const l = Math.sin(((u - 0.78) / 0.22) * Math.PI);
+        rudHopY   = -0.024 * l;
+        rudPitch  = -0.07 * l;
+        neckPitch = -0.10 * l;
+        headNod   =  0.08 * l;
+        tailWag   =  0.18 * l;
+        hopSparkBurst = l * 0.85;
+        legAngles[0] = [ 0.24 * l + 0.08, -0.56 * l - 0.14,  0.20 * l];
+        legAngles[1] = [ 0.18 * l + 0.04, -0.48 * l - 0.12,  0.16 * l];
+        legAngles[2] = [ 0.30 * l - 0.04, -0.60 * l - 0.12,  0.22 * l];
+        legAngles[3] = [ 0.24 * l - 0.08, -0.52 * l - 0.14,  0.18 * l];
+      }
+    }
+  }
+
+  // Forward Kinematics (FK) gerarchica per tutti i 12 segmenti delle 4 zampe di Rudolph (3 segmenti per zampa!)
+  const legSegFK = new Array(12);
+  for (let li = 0; li < 4; li++) {
+    const rest = RUD_LEGS[li];
+    const [a1, a2, a3] = legAngles[li];
+    const c1 = Math.cos(a1), s1 = Math.sin(a1);
+    const t2 = a1 + a2, c2 = Math.cos(t2), s2 = Math.sin(t2);
+    const t3 = t2 + a3, c3 = Math.cos(t3), s3 = Math.sin(t3);
+    const uDx = rest.knee[0] - rest.hip[0], uDy = rest.knee[1] - rest.hip[1];
+    const kneeX = rest.hip[0] + uDx * c1 - uDy * s1;
+    const kneeY = rest.hip[1] + uDx * s1 + uDy * c1;
+    const lDx = rest.ankle[0] - rest.knee[0], lDy = rest.ankle[1] - rest.knee[1];
+    const ankleX = kneeX + lDx * c2 - lDy * s2;
+    const ankleY = kneeY + lDx * s2 + lDy * c2;
+    legSegFK[li * 3 + 0] = { rx: rest.hip[0],   ry: rest.hip[1],   tx: rest.hip[0], ty: rest.hip[1], c: c1, s: s1 };
+    legSegFK[li * 3 + 1] = { rx: rest.knee[0],  ry: rest.knee[1],  tx: kneeX,       ty: kneeY,       c: c2, s: s2 };
+    legSegFK[li * 3 + 2] = { rx: rest.ankle[0], ry: rest.ankle[1], tx: ankleX,      ty: ankleY,      c: c3, s: s3 };
+  }
+
+  const cRP = Math.cos(rudPitch), sRP = Math.sin(rudPitch);
+  const cNP = Math.cos(neckPitch), sNP = Math.sin(neckPitch);
+  const cTW = Math.cos(tailWag), sTW = Math.sin(tailWag);
+  const chN = Math.cos(headNod + neckPitch), shN = Math.sin(headNod + neckPitch);
   const pomBobY = 0.016 * Math.sin(t * 4.8 - 0.5) + laughShiftY * 1.3;
 
-  // Pulsazione luminosa del naso di Rudolph
+  // Posizione animata del giunto testa sulla cima del collo articolato!
+  const nDxH = RUD_HEAD_PIVOT[0] - RUD_NECK_PIVOT[0], nDyH = RUD_HEAD_PIVOT[1] - RUD_NECK_PIVOT[1];
+  const animHeadBaseX = RUD_NECK_PIVOT[0] + nDxH * cNP - nDyH * sNP;
+  const animHeadBaseY = RUD_NECK_PIVOT[1] + nDxH * sNP + nDyH * cNP;
+
+  // Pulsazione luminosa del naso di Rudolph (brilla piu' forte ad ogni saltello e nel saluto!)
   const magicBurst = (t % 5.2) < 1.1 ? Math.sin(((t % 5.2) / 1.1) * Math.PI) : 0;
-  const nosePulse = Math.min(1.40, 0.78 + 0.22 * Math.sin(t * (6.5 + run * 3.5)) + magicBurst * 0.38 + (acts.greetTurn + run * 0.8) * 0.32);
+  const hopGlow = acts.hopU >= 0 ? Math.sin(acts.hopU * Math.PI) * 0.42 : 0;
+  const nosePulse = Math.min(1.42, 0.78 + 0.22 * Math.sin(t * 6.5) + magicBurst * 0.38 + acts.greetTurn * 0.34 + hopGlow);
 
   // Helper proiezione 3D locale (con pitch + yaw + camera tilt) -> schermo ASCII
   const projectLocal = (lx, ly, lz) => {
@@ -2088,34 +2159,36 @@ function frame(Q, t, yawUser) {
     };
   };
 
-  // Helper rotazione busto Rudolph nel galoppo fluido
-  const pitchRudBody = (x, y) => {
-    if (Math.abs(rudRunPitch) < 0.0005) return [x, y];
+  // Helper rotazione + salto verticale del corpo di Rudolph
+  const xformRudBody = (x, y) => {
     const dx = x - RUD_BODY_PIVOT[0], dy = y - RUD_BODY_PIVOT[1];
-    return [RUD_BODY_PIVOT[0] + dx * cRP - dy * sRP, RUD_BODY_PIVOT[1] + dx * sRP + dy * cRP];
+    return [
+      RUD_BODY_PIVOT[0] + dx * cRP - dy * sRP,
+      RUD_BODY_PIVOT[1] + dx * sRP + dy * cRP + rudHopY
+    ];
   };
 
-  // Helper trasformazione punto testa Rudolph (allungo corsa + pitch + yaw saluto!)
+  // Helper trasformazione gerarchica punto testa Rudolph (collo articolato -> giunto testa -> yaw saluto -> corpo!)
   const xformRudHead = (x, y, z) => {
     const dx0 = x - RUD_HEAD_PIVOT[0], dy0 = y - RUD_HEAD_PIVOT[1], dz0 = z - RUD_HEAD_PIVOT[2];
     const nx1 = dx0 * chN - dy0 * shN;
     const ny1 = dx0 * shN + dy0 * chN;
     const nx2 = nx1 * cRH - dz0 * sRH;
     const nz2 = nx1 * sRH + dz0 * cRH;
-    const [bx, by] = pitchRudBody(RUD_HEAD_PIVOT[0] + nx2 + rudStretchX, RUD_HEAD_PIVOT[1] + ny1 + rudBobY);
+    const [bx, by] = xformRudBody(animHeadBaseX + nx2, animHeadBaseY + ny1);
     return [bx, by, RUD_HEAD_PIVOT[2] + nz2];
   };
 
-  // Posizione animata del centro del naso di Rudolph (segue fedelmente corsa & saluto!)
+  // Posizione animata del centro del naso di Rudolph (segue fedelmente saltelli, collo e saluto!)
   const [noseLocX, noseLocY, noseLocZ] = xformRudHead(0.642, 0.562, 0.0);
 
-  // 4. Scia magica di polvere di stelle dorate dietro i pattini e scia di corsa orizzontale dietro gli zoccoli di Rudolph!
+  // 4. Scia magica di polvere di stelle dorate dietro i pattini e scintille gioiose sotto gli zoccoli nei 3 saltelli!
   const trailGlyphs = [42, 43, 126, 58, 46];
   for (const runnerZ of [-0.145, 0.145]) {
     for (let k = 1; k <= 44; k++) {
       const f = k / 44;
-      const lx = -0.68 - f * (0.92 + run * 0.25);
-      const ly = 0.14 + Math.sin(t * (4.4 + run * 3.0) - k * 0.36 + runnerZ * 8) * (0.018 + 0.040 * f) + f * 0.03;
+      const lx = -0.68 - f * 0.92;
+      const ly = 0.14 + Math.sin(t * 4.4 - k * 0.36 + runnerZ * 8) * (0.018 + 0.040 * f) + f * 0.03;
       const lz = runnerZ + Math.cos(t * 3.1 - k * 0.25) * 0.022 * f;
       const pr = projectLocal(lx, ly, lz);
       if (pr.c < 1 || pr.c >= COLS - 1 || pr.r < 1 || pr.r >= ROWS - 1) continue;
@@ -2129,27 +2202,25 @@ function frame(Q, t, yawUser) {
       setCell(ci, trailGlyphs[gi], Math.min(1, goldC[0] * lum), Math.min(1, goldC[1] * lum), Math.min(1, goldC[2] * lum));
     }
   }
-  // Scia orizzontale di scintille di corsa scagliate indietro dagli zoccoli di Rudolph al galoppo!
-  const nHoofSparks = run > 0.15 ? 42 : 22;
+  // Polvere di stelle morbida sotto gli zoccoli di Rudolph (+ piccolo sbuffo dorato al decollo/atterraggio dei 3 saltelli!)
+  const nHoofSparks = hopSparkBurst > 0.1 ? 34 : 20;
   for (let k = 0; k < nHoofSparks; k++) {
-    const speedK = 0.95 + run * 1.15;
-    const phase = (t * speedK + k / nHoofSparks) % 1;
-    const lx = 0.48 - phase * (0.58 + run * 0.42) + Math.sin(k * 7.3) * 0.05;
-    const ly = 0.13 - phase * 0.03 + Math.sin(t * 5 + k) * 0.014;
-    const lz = ((k % 2 ? 1 : -1) * 0.055) + Math.cos(k * 5.1) * 0.03;
+    const phase = (t * 0.9 + k / nHoofSparks) % 1;
+    const lx = 0.36 + (k % 2 ? 0.12 : -0.14) - phase * 0.42 + Math.sin(k * 7.3) * 0.06;
+    const ly = 0.12 + hopSparkBurst * 0.03 * Math.sin(k * 2.1) - phase * 0.03;
+    const lz = ((k % 2 ? 1 : -1) * 0.055) + Math.cos(k * 5.1) * 0.035;
     const pr = projectLocal(lx, ly, lz);
     if (pr.c < 1 || pr.c >= COLS - 1 || pr.r < 1 || pr.r >= ROWS - 1) continue;
     const ci = pr.r * COLS + pr.c;
     if (pr.z - 0.01 <= zbuf[ci]) continue;
     const fade = Math.sin(phase * Math.PI);
-    const lum = Math.min(1, fade * (0.65 + 0.35 * Math.sin(t * 14 + k * 3)) * (1 + run * 0.30));
-    if (lum > 0.20) {
-      const code = run > 0.4 && lum > 0.55 ? (k % 3 === 0 ? 45 : 42) : (lum > 0.65 ? 42 : 46); // - * . scia di velocita'!
-      setCell(ci, code, Math.min(1, goldC[0] * lum), Math.min(1, goldC[1] * lum), Math.min(1, (goldC[2] * 0.8 + 0.2) * lum));
+    const lum = Math.min(1, fade * (0.60 + 0.40 * Math.sin(t * 12 + k * 3)) * (1 + hopSparkBurst * 0.45));
+    if (lum > 0.22) {
+      setCell(ci, lum > 0.68 ? 42 : 46, Math.min(1, goldC[0] * lum), Math.min(1, goldC[1] * lum), Math.min(1, (goldC[2] * 0.8 + 0.2) * lum));
     }
   }
 
-  // 5. Render nuvola 3D scolpita di Slitta + Babbo Natale + Rudolph!
+  // 5. Render nuvola 3D scolpita di Slitta + Babbo Natale + Rudolph articolato!
   for (let i = 0; i < Q.N; i++) {
     let lx = Q.px[i], ly = Q.py[i], lz = Q.pz[i];
     let nx = Q.nx[i], ny = Q.ny[i], nz = Q.nz[i];
@@ -2161,8 +2232,8 @@ function frame(Q, t, yawUser) {
       const yFromFloor = Math.max(0, ly - 0.22);
       ly = 0.22 + yFromFloor * (1 + s * 1.45);
       lx = lx * (1 - s * 0.72) + (-0.32) * (s * 0.72);
-    } else if (grp === 1) {
-      // Busto di Babbo Natale: si alza in piedi (+standLift), accompagna il lancio o si gira nel saluto!
+    } else if (grp === 1 || grp === 14) {
+      // Busto e braccio sinistro (sulle briglie) di Babbo Natale: si alzano con lui e accompagnano i lanci/saluto!
       if (Math.abs(santaBodyYaw) > 0.001) {
         const dx = lx - SANTA_BODY_PIVOT[0], dz = lz - SANTA_BODY_PIVOT[2];
         lx = SANTA_BODY_PIVOT[0] + dx * cSB - dz * sSB;
@@ -2173,22 +2244,8 @@ function frame(Q, t, yawUser) {
       }
       ly += standLift + laughShiftY * 0.65;
     } else if (grp === 10 || grp === 2 || grp === 13) {
-      // Testa, barba, cappello, pom-pom e occhi dedicati (group 13!) di Babbo Natale:
-      // si alzano con lui, fanno un affettuoso cenno nel saluto post-regali, e si girano verso chi guarda!
-      let tx = lx, ty = ly, tz = lz;
-      if (grp === 13 && santaEyesClosed) {
-        const f = Q.ph[i]; // -1..1 lungo la palpebra -> arco felice '^' chiuso!
-        ty += 0.008 * (1 - f * f) - 0.003;
-      }
-      if (Math.abs(acts.postGreetNod) > 0.001) {
-        const dx0 = tx - SANTA_HEAD_PIVOT[0], dy0 = ty - SANTA_HEAD_PIVOT[1];
-        tx = SANTA_HEAD_PIVOT[0] + dx0 * cSN + dy0 * sSN;
-        ty = SANTA_HEAD_PIVOT[1] - dx0 * sSN + dy0 * cSN;
-        const tnxN = nx * cSN + ny * sSN;
-        ny = -nx * sSN + ny * cSN;
-        nx = tnxN;
-      }
-      ty += standLift;
+      // Testa, barba, cappello, pom-pom e occhi di Babbo Natale: si alzano con lui e si girano per "OH! OH! OH!"
+      let tx = lx, ty = ly + standLift, tz = lz;
       if (grp === 2) { ty += pomBobY; tx += pomBobY * 0.45; }
       else { ty += laughShiftY; }
       if (Math.abs(santaHeadYaw) > 0.001) {
@@ -2203,65 +2260,59 @@ function frame(Q, t, yawUser) {
         lx = tx; ly = ty; lz = tz;
       }
     } else if (grp === 3) {
-      // Braccio destro di Babbo Natale: si alza con lui, pesca dal sacco e lancia i regali -> poi saluta ben fuori dal viso!
+      // Braccio destro di Babbo Natale: lancia regali dx/sx -> saluta in OH! OH! OH!
       const dx = lx - SANTA_SHOULDER[0], dy = ly - SANTA_SHOULDER[1];
       lx = SANTA_SHOULDER[0] + dx * cw - dy * sw;
       ly = SANTA_SHOULDER[1] + dx * sw + dy * cw + standLift + laughShiftY * 0.5;
       const tnx = nx * cw - ny * sw;
       ny = nx * sw + ny * cw;
       nx = tnx;
-    } else if (grp === 14) {
-      // Braccio sinistro di Babbo Natale: tiene le briglie, oppure si apre ampio a sinistra nel grande saluto con occhi chiusi!
-      let ax = lx, ay = ly, az = lz;
-      if (Math.abs(lArmAng) > 0.001) {
-        const dx = ax - SANTA_L_SHOULDER[0], dy = ay - SANTA_L_SHOULDER[1];
-        const reachF = Math.min(1.1, Math.hypot(dx, dy) / 0.185);
-        ax = SANTA_L_SHOULDER[0] + dx * lcw - dy * lsw - 0.085 * reachF * acts.postGreetTurn;
-        ay = SANTA_L_SHOULDER[1] + dx * lsw + dy * lcw;
-        az += 0.11 * reachF * acts.postGreetTurn;
-        const tnx = nx * lcw - ny * lsw;
-        ny = nx * lsw + ny * lcw;
-        nx = tnx;
-      }
-      if (Math.abs(santaBodyYaw) > 0.001) {
-        const dx = ax - SANTA_BODY_PIVOT[0], dz = az - SANTA_BODY_PIVOT[2];
-        ax = SANTA_BODY_PIVOT[0] + dx * cSB - dz * sSB;
-        az = SANTA_BODY_PIVOT[2] + dx * sSB + dz * cSB;
-        const tnx = nx * cSB - nz * sSB;
-        nz = nx * sSB + nz * cSB;
-        nx = tnx;
-      }
-      lx = ax; ly = ay + standLift + laughShiftY * 0.65; lz = az;
     } else if (grp === 4) {
-      // Corpo di Rudolph: leggera oscillazione da galoppo disteso!
-      const [bx, by] = pitchRudBody(lx, ly + rudBobY);
+      // Corpo di Rudolph: salto verticale + beccheggio elastico nei 3 saltelli!
+      const [bx, by] = xformRudBody(lx, ly);
       lx = bx; ly = by;
       const tnx = nx * cRP - ny * sRP;
       ny = nx * sRP + ny * cRP;
       nx = tnx;
+    } else if (grp === 15) {
+      // Collo + collare + campanellini articolati di Rudolph!
+      const dx = lx - RUD_NECK_PIVOT[0], dy = ly - RUD_NECK_PIVOT[1];
+      const ux = RUD_NECK_PIVOT[0] + dx * cNP - dy * sNP;
+      const uy = RUD_NECK_PIVOT[1] + dx * sNP + dy * cNP;
+      const [bx, by] = xformRudBody(ux, uy);
+      lx = bx; ly = by;
+      const cTot = cNP * cRP - sNP * sRP, sTot = sNP * cRP + cNP * sRP;
+      const tnx = nx * cTot - ny * sTot;
+      ny = nx * sTot + ny * cTot;
+      nx = tnx;
+    } else if (grp === 16) {
+      // Codina bianca articolata di Rudolph (scodinzola ad ogni saltello!)
+      const dx = lx - RUD_TAIL_PIVOT[0], dy = ly - RUD_TAIL_PIVOT[1];
+      const ux = RUD_TAIL_PIVOT[0] + dx * cTW - dy * sTW;
+      const uy = RUD_TAIL_PIVOT[1] + dx * sTW + dy * cTW;
+      const [bx, by] = xformRudBody(ux, uy);
+      lx = bx; ly = by;
     } else if (grp === 5 || grp === 12) {
-      // Testa, corna, naso e occhi di Rudolph!
-      // Quando corre (rudEyesClosed): curva la palpebra a forma di arco felice '^' / '-' (occhi chiusi!)
-      let eyShift = 0;
-      if (grp === 12 && rudEyesClosed) {
-        const f = Q.ph[i]; // -1..1 lungo la palpebra
-        eyShift = 0.008 * (1 - f * f) - 0.004; // piccolo arco felice chiuso!
-      }
-      const [rx, ry, rz] = xformRudHead(lx, ly + eyShift, lz);
+      // Testa, corna, naso e occhi di Rudolph (montati gerarchicamente in cima al collo articolato!)
+      const [rx, ry, rz] = xformRudHead(lx, ly, lz);
       lx = rx; ly = ry; lz = rz;
       const tnx1 = nx * chN - ny * shN;
       const tny1 = nx * shN + ny * chN;
       const tnx2 = tnx1 * cRH - nz * sRH;
       const tnz2 = tnx1 * sRH + nz * cRH;
       nx = tnx2; ny = tny1; nz = tnz2;
-    } else if (grp >= 6 && grp <= 9) {
-      // 4 zampe al galoppo disteso da corsa!
-      const [cl, sl, hip] = legRot[grp - 6];
-      const dx = lx - hip[0], dy = ly - hip[1];
-      const [bx, by] = pitchRudBody(hip[0] + dx * cl - dy * sl, hip[1] + dx * sl + dy * cl + rudBobY);
+    } else if (grp >= 20 && grp <= 31) {
+      // 4 zampe con articolazioni gerarchiche a 3 segmenti (coscia/spalla -> ginocchio/garretto -> stinco -> caviglia/zoccolo!)
+      const seg = legSegFK[grp - 20];
+      const dx = lx - seg.rx, dy = ly - seg.ry;
+      const sx = seg.tx + dx * seg.c - dy * seg.s;
+      const sy = seg.ty + dx * seg.s + dy * seg.c;
+      const [bx, by] = xformRudBody(sx, sy);
       lx = bx; ly = by;
-      const tnx = nx * cl - ny * sl;
-      ny = nx * sl + ny * cl;
+      const cTot = seg.c * cRP - seg.s * sRP;
+      const sTot = seg.s * cRP + seg.c * sRP;
+      const tnx = nx * cTot - ny * sTot;
+      ny = nx * sTot + ny * cTot;
       nx = tnx;
     }
 
@@ -2294,7 +2345,7 @@ function frame(Q, t, yawUser) {
 
     const dot = Math.max(0, nxr * LIGHT[0] + nyc * LIGHT[1] + nzc * LIGHT[2]);
     const rim = Math.max(0, nxr * RIM[0] + nyc * RIM[1] + nzc * RIM[2]) ** 2 * 0.36;
-    const amb = (grp >= 4 && grp !== 10 && grp !== 11 && grp !== 13 && grp !== 14) ? 0.44 : 0.34;
+    const amb = (grp === 4 || grp === 5 || grp === 12 || grp === 15 || grp === 16 || grp >= 20) ? 0.44 : 0.34;
     const shade = Math.min(1.14, amb + 0.72 * dot + rim * 0.72);
 
     let br, bg, bb;
@@ -2317,25 +2368,15 @@ function frame(Q, t, yawUser) {
 
     let code, k = 0.36 + 0.70 * shade;
     if (grp === 12) {
-      // Occhi espressivi di Rudolph: chiusi felici ('^' / '-') mentre corre, aperti ('@' / 'o') quando saluta!
-      if (rudEyesClosed) {
-        code = Math.abs(Q.ph[i]) < 0.4 ? 94 : 45; // ^ al centro, - ai lati -> occhietti felici chiusi!
-        br = 0.56; bg = 0.28; bb = 0.16; k = 1.0;
-      } else {
-        if (Math.abs(Q.ph[i]) > 0.55) continue;
-        code = Math.abs(Q.ph[i]) < 0.2 ? 64 : 111; // @ / o
-        br = 0.18; bg = 0.18; bb = 0.26; k = 1.0;
-      }
+      // Occhi vispi e aperti di Rudolph ('@' / 'o')
+      if (Math.abs(Q.ph[i]) > 0.55) continue;
+      code = Math.abs(Q.ph[i]) < 0.2 ? 64 : 111; // @ / o
+      br = 0.18; bg = 0.18; bb = 0.26; k = 1.0;
     } else if (grp === 13) {
-      // Occhi espressivi di Babbo Natale: chiusi felici ('^' / '-') nel saluto post-regali, aperti ('@' / 'o') altrimenti!
-      if (santaEyesClosed) {
-        code = Math.abs(Q.ph[i]) < 0.4 ? 94 : 45; // ^ al centro, - ai lati -> sorriso con gli occhi chiusi!
-        br = 0.78; bg = 0.32; bb = 0.24; k = 1.0;
-      } else {
-        if (Math.abs(Q.ph[i]) > 0.55) continue;
-        code = Math.abs(Q.ph[i]) < 0.2 ? 64 : 111; // @ / o
-        br = 0.20; bg = 0.22; bb = 0.32; k = 1.0;
-      }
+      // Occhi espressivi di Babbo Natale ('@' / 'o')
+      if (Math.abs(Q.ph[i]) > 0.55) continue;
+      code = Math.abs(Q.ph[i]) < 0.2 ? 64 : 111; // @ / o
+      br = 0.20; bg = 0.22; bb = 0.32; k = 1.0;
     } else if (mat === 3) {
       // Naso rosso super luminoso!
       const core = Math.max(0, nzc);
@@ -2374,7 +2415,7 @@ function frame(Q, t, yawUser) {
     const steps = 38;
     for (let k = 0; k <= steps; k++) {
       const u = k / steps;
-      const sag = -0.040 * Math.sin(u * Math.PI) + 0.007 * Math.sin(gallop + u * 4) * Math.sin(u * Math.PI);
+      const sag = -0.040 * Math.sin(u * Math.PI) + 0.007 * Math.sin(gentlePh + u * 4) * Math.sin(u * Math.PI);
       const lx = a3[0] + (b3[0] - a3[0]) * u;
       const ly = a3[1] + (b3[1] - a3[1]) * u + sag;
       const lz = a3[2] + (b3[2] - a3[2]) * u;
@@ -2391,54 +2432,18 @@ function frame(Q, t, yawUser) {
   };
   const rudCheekL = xformRudHead(0.545, 0.552,  0.045);
   const rudCheekR = xformRudHead(0.545, 0.552, -0.045);
-  // Durante il grande saluto a due braccia (Atto 2), le briglie restano agganciate al pomolo della slitta!
-  const pg = acts.postGreetTurn;
-  const reinAnchorX = -0.125 * (1 - pg) + (-0.095) * pg;
-  const reinAnchorY = (0.440 + standLift) * (1 - pg) + 0.385 * pg;
-  drawRein([reinAnchorX, reinAnchorY,  0.045], rudCheekL);
-  drawRein([reinAnchorX, reinAnchorY, -0.050], rudCheekR);
-  const [colX, colY] = pitchRudBody(0.450, 0.445 + rudBobY);
+  drawRein([-0.125, 0.440 + standLift,  0.045], rudCheekL);
+  drawRein([-0.125, 0.440 + standLift, -0.050], rudCheekR);
+  const colDx = 0.450 - RUD_NECK_PIVOT[0], colDy = 0.445 - RUD_NECK_PIVOT[1];
+  const [colX, colY] = xformRudBody(
+    RUD_NECK_PIVOT[0] + colDx * cNP - colDy * sNP,
+    RUD_NECK_PIVOT[1] + colDx * sNP + colDy * cNP
+  );
   drawRein([-0.085, 0.305,  0.115], [colX, colY,  0.056]);
   drawRein([-0.085, 0.305, -0.115], [colX, colY, -0.056]);
 
   // 6b. Pacchi regalo 3D lanciati da Babbo Natale in piedi alternativamente a destra e a sinistra!
   drawThrownGifts(Q, acts, t, projectLocal, ca, sa, cp, sp, cw, sw, standLift);
-
-  // 6c. Scintille dorate affettuose attorno a ENTRAMBE le manine che salutano nel saluto post-regali (Atto 2 con occhi chiusi)!
-  if (acts.postGreetActive && acts.postGreetTurn > 0.35) {
-    const rdx = -0.172 - SANTA_SHOULDER[0], rdy = 0.715 - SANTA_SHOULDER[1];
-    const rHandPr = projectLocal(
-      SANTA_SHOULDER[0] + rdx * cw - rdy * sw,
-      SANTA_SHOULDER[1] + rdx * sw + rdy * cw + standLift,
-      0.155
-    );
-    const ldx = -0.125 - SANTA_L_SHOULDER[0], ldy = 0.442 - SANTA_L_SHOULDER[1];
-    let lhx = SANTA_L_SHOULDER[0] + ldx * lcw - ldy * lsw - 0.085 * acts.postGreetTurn;
-    const lhy = SANTA_L_SHOULDER[1] + ldx * lsw + ldy * lcw + standLift;
-    let lhz = -0.050 + 0.11 * acts.postGreetTurn;
-    if (Math.abs(santaBodyYaw) > 0.001) {
-      const bdx = lhx - SANTA_BODY_PIVOT[0], bdz = lhz - SANTA_BODY_PIVOT[2];
-      lhx = SANTA_BODY_PIVOT[0] + bdx * cSB - bdz * sSB;
-      lhz = SANTA_BODY_PIVOT[2] + bdx * sSB + bdz * cSB;
-    }
-    const lHandPr = projectLocal(lhx, lhy, lhz);
-    for (const [hPr, phaseOff] of [[rHandPr, 0], [lHandPr, 1.9]]) {
-      for (let s = 0; s < 6; s++) {
-        const ang = t * 2.4 + phaseOff + (TAU * s) / 6;
-        const rad = 2.4 + (s % 3) * 1.3 + Math.sin(t * 5.0 + s) * 0.7;
-        const sc = Math.round(hPr.c + Math.cos(ang) * rad * 1.45);
-        const sr = Math.round(hPr.r + Math.sin(ang) * rad * 0.80 - 1);
-        if (sc < 1 || sc >= COLS - 1 || sr < 1 || sr >= ROWS - 1) continue;
-        const si = sr * COLS + sc;
-        if (chars[si]) continue;
-        const tw = (0.45 + 0.55 * Math.sin(t * 9.0 + s * 2.1 + phaseOff)) * acts.postGreetTurn;
-        if (tw > 0.42) {
-          setCell(si, tw > 0.76 ? 42 : tw > 0.56 ? 43 : 46,
-            Math.min(1, goldC[0] * tw), Math.min(1, goldC[1] * tw), Math.min(1, (goldC[2] * 0.65 + 0.35) * tw));
-        }
-      }
-    }
-  }
 
   // 7. Bagliore volumetrico e raggi magici attorno al naso rosso di Rudolph!
   const nosePr = projectLocal(noseLocX, noseLocY, noseLocZ);
