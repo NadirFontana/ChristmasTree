@@ -2,7 +2,7 @@
 
 Cartolina natalizia interattiva 100% in stile ASCII 3D, full-screen e responsive, senza dipendenze esterne. Include due pagine:
 - **`index.html`** — Albero di Natale 3D con stella, Babbo Natale con renne in orbita e morphing QR Code.
-- **`babbo-natale.html`** — Scenetta 3D dedicata solo a **Babbo Natale sulla slitta** (che saluta) e **Rudolph** dal naso rosso luminoso, con la stessa scritta 3D **"Buon Natale"** e lo stesso sfondo invernale.
+- **`babbo-natale.html`** — Scenetta 3D dedicata solo a **Babbo Natale sulla slitta** e **Rudolph** dal naso rosso luminoso, con la stessa scritta 3D **"Buon Natale"** e lo stesso sfondo invernale; nel loop Babbo Natale alterna il saluto rivolto allo schermo con le scritte 3D **"OH! OH! OH!"** che rimangono indietro nel cielo e il lancio di regali 3D verso il villaggio, mentre Rudolph alterna il saluto allo scalpitio di gioia.
 
 ## Funzionalità
 - **Albero di Natale 3D in ASCII** con cono di solo albero a punta affilata e stella 3D a 5 punte poggiata direttamente in cima, rotazione orizzontale a 360° con inclinazione verticale controllata e ritorno automatico alla posizione iniziale dopo 7 secondi di inattività.
