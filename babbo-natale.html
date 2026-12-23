@@ -848,7 +848,7 @@ let COLS = 160, ROWS = 96, NCELL = 0;
 let SCALE_Y = 54, SCALE_X = 90, ROW_C = 64;
 let STAR_ROW = 24, BASE_ROW = 79;
 let chars, cols, zbuf;
-let FLAKES = [], SKY_STARS = [], SIGN = null, BG_HORIZON = null;
+let FLAKES = [], SKY_STARS = [], SIGN = null, OH_SIGN = null, BG_HORIZON = null;
 let scene, sctx, img, glow, gctx;
 
 function projY(y, tilt = BASE_TILT) {
@@ -1008,6 +1008,142 @@ function buildCursiveSign(colsN, rowsN) {
   }
 
   return { cells, side1, side2, bulbs, bulbCellMap, startC, signWCols };
+}
+
+// ---- Scritta corsiva 3D "Oh!" (IDENTICO stile calligrafico, estrusione e lucine di "Buon Natale"!) ----
+function buildCursiveOh(colsN, rowsN) {
+  const isWide = colsN * CW > rowsN * CH;
+  const text = "Oh!";
+  const off = document.createElement("canvas");
+  const g0 = off.getContext("2d");
+  const face = (px) => `italic 400 ${px}px "Segoe Script", "Snell Roundhand", "Apple Chancery", "Lucida Handwriting", cursive`;
+
+  const targetHRows = isWide ? Math.max(6, Math.min(8, Math.round(rowsN * 0.080))) : Math.max(5, Math.min(6, Math.round(rowsN * 0.046)));
+  const px = Math.round(targetHRows * CH * (isWide ? 0.94 : 0.92));
+  const pad = Math.round(px * 0.24);
+  g0.font = face(px);
+  if ("letterSpacing" in g0) g0.letterSpacing = Math.round(px * 0.06) + "px";
+  const m = g0.measureText(text);
+  const asc = m.actualBoundingBoxAscent || px * 0.76;
+  const desc = m.actualBoundingBoxDescent || px * 0.24;
+  const ws = Math.ceil(m.width + pad * 2);
+  const hs = Math.ceil(asc + desc + pad * 2);
+  off.width = ws; off.height = hs;
+
+  const g = off.getContext("2d");
+  g.font = face(px);
+  if ("letterSpacing" in g) g.letterSpacing = Math.round(px * 0.06) + "px";
+  g.textAlign = "center";
+  g.textBaseline = "alphabetic";
+  g.fillStyle = "#fff";
+  if (!isWide) {
+    g.lineJoin = "round"; g.lineCap = "round";
+    g.lineWidth = Math.max(1.2, px * 0.022);
+    g.strokeStyle = "#fff";
+    g.strokeText(text, ws / 2, pad + asc);
+  }
+  g.fillText(text, ws / 2, pad + asc);
+
+  const d = g.getImageData(0, 0, ws, hs).data;
+  // Trova il bounding box effettivo dei pixel cosi' l'ancoraggio dietro Babbo e' precisissimo!
+  let minX = ws, maxX = 0, minY = hs, maxY = 0;
+  for (let y = 0; y < hs; y++) {
+    for (let x = 0; x < ws; x++) {
+      if (d[(y * ws + x) * 4 + 3] > 28) {
+        if (x < minX) minX = x; if (x > maxX) maxX = x;
+        if (y < minY) minY = y; if (y > maxY) maxY = y;
+      }
+    }
+  }
+  if (maxX <= minX || maxY <= minY) { minX = 0; maxX = ws - 1; minY = 0; maxY = hs - 1; }
+  const cropW = maxX - minX + 1, cropH = maxY - minY + 1;
+  const ohHRows = targetHRows;
+  const ohWCols = Math.max(11, Math.min(isWide ? 21 : 15, Math.round((cropW / Math.max(1, cropH)) * ohHRows * (CH / CW) * (isWide ? 0.94 : 0.88))));
+
+  const sampleAlpha = (ix, iy) => {
+    const cx = Math.min(ws - 1, Math.max(0, ix));
+    const cy = Math.min(hs - 1, Math.max(0, iy));
+    return d[(cy * ws + cx) * 4 + 3] / 255;
+  };
+  const gradStep = Math.max(2, Math.round(px * 0.045));
+
+  const cells = [];
+  const frontSet = new Set();
+  const keyOf = (dc, dr) => (dr + 4) * 128 + (dc + 4);
+
+  for (let dr = 0; dr < ohHRows; dr++) {
+    for (let dc = 0; dc < ohWCols; dc++) {
+      let sum = 0, uSum = 0, gxSum = 0, gySum = 0, hits = 0;
+      for (let sy = 0; sy < 4; sy++) {
+        for (let sx = 0; sx < 3; sx++) {
+          const u = (dc + (sx + 0.5) / 3) / ohWCols;
+          const v = (dr + (sy + 0.5) / 4) / ohHRows;
+          const ix = Math.min(ws - 1, Math.max(0, Math.floor(minX + u * cropW)));
+          const iy = Math.min(hs - 1, Math.max(0, Math.floor(minY + v * cropH)));
+          const al = sampleAlpha(ix, iy);
+          sum += al;
+          if (al > 0.15) {
+            uSum += u;
+            gxSum += sampleAlpha(ix + gradStep, iy) - sampleAlpha(ix - gradStep, iy);
+            gySum += sampleAlpha(ix, iy + gradStep) - sampleAlpha(ix, iy - gradStep);
+            hits++;
+          }
+        }
+      }
+      const cov = sum / 12;
+      if (cov >= 0.21) {
+        const u = hits ? uSum / hits : dc / ohWCols;
+        const gx = hits ? gxSum / hits : 0;
+        const gy = hits ? gySum / hits : 0;
+        const nv = norm3([-gx * 1.25, gy * 1.25, 0.68]);
+        const bevelDot = Math.max(0, Math.min(1, nv[0] * LIGHT[0] + nv[1] * LIGHT[1] + nv[2] * LIGHT[2]));
+        const rimDot = Math.max(0, nv[0] * RIM[0] + nv[1] * RIM[1] + nv[2] * RIM[2]) ** 2;
+        cells.push({ dc, dr, cov, u, bevelDot, rimDot });
+        frontSet.add(keyOf(dc, dr));
+      }
+    }
+  }
+
+  const side1Map = new Map();
+  const side2Map = new Map();
+  const pushExt = (map, dc, dr, cov, weight) => {
+    const k = keyOf(dc, dr);
+    if (frontSet.has(k)) return;
+    const prev = map.get(k);
+    if (!prev || cov > prev.cov) map.set(k, { dc, dr, cov, weight });
+  };
+  for (const pt of cells) {
+    if (pt.cov >= 0.30) pushExt(side1Map, pt.dc + 1, pt.dr + 1, pt.cov, 1.0);
+    if (isWide && pt.cov >= 0.36) pushExt(side2Map, pt.dc + 2, pt.dr + 2, pt.cov, 0.92);
+  }
+  const side1 = Array.from(side1Map.values());
+  const side2 = [];
+  for (const [k, pt] of side2Map.entries()) if (!side1Map.has(k)) side2.push(pt);
+
+  // Stesse lucine natalizie a 4 circuiti di "Buon Natale"!
+  const bulbs = [];
+  const R = rng(2525);
+  const sorted = cells.slice().sort((a, b) => a.u - b.u || a.dr - b.dr);
+  const minDist = isWide ? 2.2 : 1.9;
+  let bIdx = 0;
+  for (const pt of sorted) {
+    if (pt.cov < 0.36) continue;
+    let tooClose = false;
+    for (let k = bulbs.length - 1; k >= Math.max(0, bulbs.length - 16); k--) {
+      const ob = bulbs[k];
+      if (Math.hypot((pt.dc - ob.dc) * 0.72, pt.dr - ob.dr) < minDist) { tooClose = true; break; }
+    }
+    if (tooClose) continue;
+    const pick = R();
+    const tint = pick < 0.56 ? [1.00, 0.84, 0.36]
+               : pick < 0.80 ? [1.00, 0.96, 0.76]
+               : pick < 0.92 ? [1.00, 0.64, 0.26]
+               : [0.98, 0.99, 1.00];
+    bulbs.push({ dc: pt.dc, dr: pt.dr, u: pt.u, circuit: bIdx % 4, ph: R() * TAU, tint });
+    bIdx++;
+  }
+
+  return { cells, side1, side2, bulbs, wCols: ohWCols, hRows: ohHRows };
 }
 
 // ---- Sfondo invernale alpino (IDENTICO a index.html!) ----
@@ -1369,6 +1505,7 @@ function resizeScene() {
 
   BG_HORIZON = buildAtmosphericBg(COLS, ROWS, HORIZON_ROW);
   SIGN = buildCursiveSign(COLS, ROWS);
+  OH_SIGN = buildCursiveOh(COLS, ROWS);
 
   const R = rng(2026);
   const areaRatio = NCELL / (120 * 128);
@@ -1424,22 +1561,6 @@ const GIFT_PALETTES = [
   [GOLD,  RED]
 ];
 
-// Font ASCII 3D nitido e leggibilissimo per "OH!" (versione larga desktop + compatta mobile con occhiello aperto)
-const OH_GLYPH_WIDE = [
-  " ###   #   #  # ",
-  "#   #  #   #  # ",
-  "#   #  #####  # ",
-  "#   #  #   #    ",
-  " ###   #   #  # "
-];
-const OH_GLYPH_COMPACT = [
-  " ##   #  # #",
-  "#  #  #  # #",
-  "#  #  #### #",
-  "#  #  #  #  ",
-  " ##   #  # #"
-];
-
 function computeSceneActs(curT) {
   let anim1Blend = 0; // 0..1: Volo Celeste, Regali Luminosi & OH! OH! OH!
   let anim2Blend = 0; // 0..1: Faro di Rudolph & Stella di Babbo Natale
@@ -1467,105 +1588,141 @@ function computeSceneActs(curT) {
   return { anim1Blend, anim2Blend, relCyc, cycleIdx, laughBob };
 }
 
-// Renderizza le scritte 3D "OH!" (stesso stile dorato-smussato + estrusione 3D di "Buon Natale"!)
-// che compaiono una dopo l'altra SOLO quando Babbo tiene la Stella 3D in mano e "rimangono indietro" nel cielo!
+// Renderizza le scritte corsive 3D "Oh!" (IDENTICO stile dorato + estrusione rame/cremisi + lucine a 4 circuiti
+// della scritta "Buon Natale"!) che escono chiaramente da Babbo Natale quando tiene la Stella 3D in mano!
 function drawTrailingOhWords(headPr, acts, curT) {
-  if (acts.relCyc < 0) return;
+  if (acts.relCyc < 0 || !OH_SIGN) return;
+  const Oh = OH_SIGN;
   const isWide = COLS >= 132;
-  const bitmap = isWide ? OH_GLYPH_WIDE : OH_GLYPH_COMPACT;
-  const gw = bitmap[0].length;
-  const gh = bitmap.length;
+  const gw = Oh.wCols, gh = Oh.hRows;
 
-  const driftSpeedC = isWide ? 22.0 : 14.5;
-  const driftSpeedR = isWide ? -0.6 : -0.6;
-  // Su desktop: corridoio aperto a sinistra della testa di Babbo (sotto "Buon Natale", lontano dalla Stella a destra);
-  // su mobile: fascia pulita tra "Buon Natale" e la Stella 3D, sempre a destra della luna crescente!
-  const minR = isWide ? Math.max(STAR_ROW + 2, 22) : Math.max(STAR_ROW - 5, 30);
+  // Origine ancorata chiaramente dietro/sopra la testa di Babbo Natale (MAI sopra Rudolph!):
+  // - Desktop: subito a sinistra del volto/cappello di Babbo, scorre indietro ben spaziata sotto la luna e "Buon Natale";
+  // - Mobile: nasce subito sopra il cappello di Babbo e fluttua indietro-su passando pulita sopra la luna crescente!
+  const driftSpeedC = isWide ? 25.5 : 15.0;
+  const driftSpeedR = isWide ? 0.35 : -5.6;
+  const minR = isWide ? Math.max(STAR_ROW + 5, 29) : Math.max(24, STAR_ROW - 11);
   const maxR = isWide
-    ? Math.max(minR + 2, Math.min(ROWS - gh - 4, headPr.r - 4))
-    : Math.max(minR + 2, Math.min(STAR_ROW + 4, headPr.r - 20));
-  const originC = isWide ? (headPr.c - gw - 6) : Math.min(COLS - gw - 3, headPr.c + 38);
+    ? Math.max(minR + 2, Math.min(ROWS - gh - 4, headPr.r - 3))
+    : Math.max(minR + 2, Math.min(STAR_ROW + 2, headPr.r - gh - 15));
+  const originC = isWide ? (headPr.c - gw - 9) : Math.max(24, headPr.c + 5);
   const originR = isWide
-    ? Math.max(minR + 2, Math.min(maxR, headPr.r - 7))
-    : Math.max(minR + 1, Math.min(maxR, STAR_ROW - 1));
+    ? Math.max(minR, Math.min(maxR, headPr.r - Math.round(gh * 0.95)))
+    : Math.max(minR + 2, Math.min(maxR, STAR_ROW - 1));
+
+  // Stessi 4 circuiti di lucine natalizie di drawCursiveSign ("Buon Natale")!
+  const circuitStates = [0, 1, 2, 3].map(ch => {
+    const cyc = (curT * 0.82 + ch * 0.25) % 1;
+    if (cyc < 0.56) return 0.94 + 0.16 * Math.sin((cyc / 0.56) * Math.PI);
+    if (cyc < 0.70) return 0.94 - ((cyc - 0.56) / 0.14) * 0.64;
+    if (cyc < 0.86) return 0.30;
+    return 0.30 + ((cyc - 0.86) / 0.14) * 0.64;
+  });
 
   const goldC = themeRGB.gold;
-  const moonRightC = Math.max(12, Math.round(COLS * 0.115)) + 8;
 
   for (let idx = 0; idx < OH_SPAWNS.length; idx++) {
     const wAge = acts.relCyc - OH_SPAWNS[idx];
     if (wAge < 0 || wAge > OH_LIFE) continue;
 
     const c0 = Math.round(originC - wAge * driftSpeedC);
-    const fadeIn  = Math.min(1, wAge / 0.24);
-    const fadeOut = wAge > OH_LIFE - 0.85 ? Math.max(0, (OH_LIFE - wAge) / 0.85) : 1;
-    const moonClear = !isWide ? Math.max(0, Math.min(1, (c0 - moonRightC) / 7)) : 1;
-    const vis = fadeIn * fadeOut * moonClear;
-    if (vis <= 0.04) continue;
-
-    const arcY = Math.sin(wAge * 2.2 + idx * 1.4) * 0.7;
+    const arcY = Math.sin(wAge * 2.1 + idx * 1.4) * 0.65;
     const r0 = Math.max(minR, Math.min(maxR, Math.round(originR + wAge * driftSpeedR + arcY)));
 
-    const popFlash = Math.max(0, 1 - wAge / 0.36);
+    const fadeIn  = smoother(wAge / 0.30);
+    const fadeOut = wAge > OH_LIFE - 0.85 ? smoother((OH_LIFE - wAge) / 0.85) : 1;
+    const vis = fadeIn * fadeOut;
+    if (vis <= 0.04) continue;
+    const popFlash = Math.max(0, 1 - wAge / 0.38);
 
-    // 1. Estrusione 3D diagonale posteriore (+1, +1) in rame/rosso caldo
-    for (let ry = 0; ry < gh; ry++) {
-      const rowStr = bitmap[ry];
-      for (let rx = 0; rx < gw; rx++) {
-        if (rowStr[rx] !== "#") continue;
-        if (!isWide && rx <= 2 && ry <= 2 && ry + 1 >= 1 && ry + 1 <= 3 && rx + 1 >= 1 && rx + 1 <= 2) continue;
-        const sc = c0 + rx + 1, sr = r0 + ry + 1;
-        if (sc < 1 || sc >= COLS - 1 || sr < minR - 1 || sr >= ROWS - 2) continue;
-        if (ry + 1 < gh && rx + 1 < gw && bitmap[ry + 1][rx + 1] === "#") continue;
-        const lum = (0.68 + popFlash * 0.25) * vis;
-        const code = vis > 0.45 ? 61 : 58;
-        setCell(sr * COLS + sc, code,
-          Math.min(1, 0.92 * lum),
-          Math.min(1, 0.34 * lum),
-          Math.min(1, 0.16 * lum));
-      }
+    // 1. Estrusione 3D profonda (+2, +2) in cremisi caldo (identica a "Buon Natale")
+    for (let i = 0; i < Oh.side2.length; i++) {
+      const pt = Oh.side2[i];
+      const sc = c0 + pt.dc, sr = r0 + pt.dr;
+      if (sc < 1 || sc >= COLS - 1 || sr < 2 || sr >= ROWS - 2) continue;
+      const lum = (0.42 + 0.18 * pt.cov) * pt.weight * vis;
+      const code = pt.cov > 0.55 ? 58 : 46;
+      setCell(sr * COLS + sc, code, Math.min(1, 0.82 * lum), Math.min(1, 0.18 * lum), Math.min(1, 0.14 * lum));
     }
 
-    // 2. Faccia frontale 3D smussata in oro-champagne brillantissimo
-    for (let ry = 0; ry < gh; ry++) {
-      const rowStr = bitmap[ry];
-      for (let rx = 0; rx < gw; rx++) {
-        if (rowStr[rx] !== "#") continue;
-        const sc = c0 + rx, sr = r0 + ry;
-        if (sc < 1 || sc >= COLS - 1 || sr < minR - 1 || sr >= ROWS - 2) continue;
+    // 2. Estrusione 3D laterale (+1, +1) in rame dorato (identica a "Buon Natale")
+    for (let i = 0; i < Oh.side1.length; i++) {
+      const pt = Oh.side1[i];
+      const sc = c0 + pt.dc, sr = r0 + pt.dr;
+      if (sc < 1 || sc >= COLS - 1 || sr < 2 || sr >= ROWS - 2) continue;
+      const lum = (0.58 + 0.24 * pt.cov + popFlash * 0.22) * pt.weight * vis;
+      const code = pt.cov > 0.58 ? 61 : pt.cov > 0.38 ? 45 : 58;
+      setCell(sr * COLS + sc, code, Math.min(1, 0.92 * lum), Math.min(1, 0.34 * lum), Math.min(1, 0.16 * lum));
+    }
+
+    // 3. Faccia frontale corsiva 3D smussata in oro-champagne (identica a "Buon Natale")
+    for (let i = 0; i < Oh.cells.length; i++) {
+      const pt = Oh.cells[i];
+      const sc = c0 + pt.dc, sr = r0 + pt.dr;
+      if (sc < 1 || sc >= COLS - 1 || sr < 2 || sr >= ROWS - 2) continue;
+      const ci = sr * COLS + sc;
+      const sheen = Math.max(0, Math.sin(curT * 1.45 - pt.u * 6.0 + pt.dr * 0.22 + idx * 1.8)) ** 5 * 0.32;
+      const lit = Math.min(1.22, 0.72 + 0.36 * pt.bevelDot + pt.rimDot * 0.14 + sheen + popFlash * 0.48);
+      const spec = Math.max(0, pt.bevelDot - 0.56) * 1.35 + sheen * 0.95 + popFlash * 0.58;
+
+      let code;
+      if (vis < 0.32) {
+        if (((pt.dc * 7 + pt.dr * 13 + idx * 5) & 3) === 0) code = 42;
+        else if (((pt.dc + pt.dr) & 1) === 0) code = 46;
+        else continue;
+      } else if (popFlash > 0.38 || (pt.cov > 0.52 && lit > 0.98)) code = 64;
+      else if (pt.cov > 0.56 && lit > 0.80) code = 35;
+      else if (pt.cov > 0.52) code = 37;
+      else if (pt.cov > 0.34) code = 61;
+      else code = 43;
+
+      const b = Math.min(1, (0.74 + 0.28 * lit) * (0.80 + 0.20 * pt.cov)) * vis;
+      const wh = Math.min(0.88, 0.18 + spec * 0.62);
+      setCell(ci, code,
+        Math.min(1, (1.00 * (1 - wh) + wh) * b + popFlash * 0.16 * vis),
+        Math.min(1, (0.88 * (1 - wh) + 0.97 * wh) * b + popFlash * 0.20 * vis),
+        Math.min(1, (0.48 * (1 - wh) + 0.88 * wh) * b + popFlash * 0.38 * vis));
+    }
+
+    // 4. Lucine natalizie a 4 circuiti incastonate sui tratti corsivi (identiche a "Buon Natale"!)
+    if (vis > 0.35) {
+      for (let i = 0; i < Oh.bulbs.length; i++) {
+        const b = Oh.bulbs[i];
+        const sc = c0 + b.dc, sr = r0 + b.dr;
+        if (sc < 1 || sc >= COLS - 1 || sr < 2 || sr >= ROWS - 2) continue;
         const ci = sr * COLS + sc;
-        const topEdge = (ry === 0 || bitmap[ry - 1][rx] !== "#");
-        const leftEdge = (rx === 0 || rowStr[rx - 1] !== "#");
-        const sheen = Math.max(0, Math.sin(curT * 3.0 - rx * 0.55 + idx * 2.0)) ** 4 * 0.30;
-        const bevel = (topEdge ? 0.28 : 0) + (leftEdge ? 0.18 : 0) + sheen + popFlash * 0.50;
+        const twinkle = 0.84 + 0.18 * Math.sin(curT * 5.2 + b.ph + idx);
+        const level = Math.min(1.22, circuitStates[(b.circuit + idx) % 4] * twinkle + popFlash * 0.65);
 
         let code;
-        if (vis < 0.35) {
-          if (((rx * 7 + ry * 13 + idx * 5) & 3) === 0) code = 42;
-          else if (((rx + ry) & 1) === 0) code = 46;
-          else continue;
-        } else if (popFlash > 0.35 || bevel > 0.42) {
-          code = 64;
-        } else if (bevel > 0.16) {
-          code = 35;
-        } else {
-          code = 37;
-        }
+        if (popFlash > 0.40 || level > 0.88) code = 64;
+        else if (level > 0.64) code = 42;
+        else if (level > 0.42) code = 79;
+        else code = 111;
 
-        const wh = Math.min(0.86, 0.24 + bevel * 0.65);
-        const lum = Math.min(1, (0.88 + 0.16 * bevel) * vis);
-        setCell(ci, code,
-          Math.min(1, (goldC[0] * (1 - wh) + wh) * lum + popFlash * 0.15 * vis),
-          Math.min(1, (goldC[1] * (1 - wh) + 0.97 * wh) * lum + popFlash * 0.18 * vis),
-          Math.min(1, (goldC[2] * (1 - wh) + 0.88 * wh) * lum + popFlash * 0.35 * vis));
+        const hot = Math.max(0, level - 0.58) * 1.45;
+        const rr = Math.min(1, (b.tint[0] * Math.max(0.62, level) + hot * 0.36) * vis);
+        const gg = Math.min(1, (b.tint[1] * Math.max(0.58, level) + hot * 0.42) * vis);
+        const bb = Math.min(1, (b.tint[2] * Math.max(0.42, level) + hot * 0.72) * vis);
+        setCell(ci, code, rr, gg, bb);
+
+        if (level > 0.84 && vis > 0.55) {
+          const hLum = Math.min(1, (level - 0.78) * 1.55) * vis;
+          for (const hi of [ci - 1, ci + 1, ci - COLS, ci + COLS]) {
+            if (hi >= 0 && hi < NCELL && !chars[hi]) {
+              setCell(hi, level > 0.98 ? 43 : 46,
+                Math.min(1, rr * hLum * 0.70), Math.min(1, gg * hLum * 0.68), Math.min(1, bb * hLum * 0.60));
+            }
+          }
+        }
       }
     }
 
-    // 3. Piccole scintille di scia che si staccano dietro ogni "OH!"
+    // 5. Piccole scintille di scia che si staccano dietro ogni "Oh!"
     for (let s = 0; s < 4; s++) {
       const spC = c0 - 2 - s * 2 + Math.round(Math.sin(curT * 4 + s * 2 + idx));
-      const spR = r0 + ((s * 3 + idx) % gh);
-      if (spC < 1 || spC >= COLS - 1 || spR < minR || spR >= ROWS - 2) continue;
+      const spR = r0 + ((s * 3 + idx) % Math.max(1, gh));
+      if (spC < 1 || spC >= COLS - 1 || spR < 2 || spR >= ROWS - 2) continue;
       const si = spR * COLS + spC;
       if (chars[si]) continue;
       const tw = (0.35 + 0.65 * Math.sin(curT * 8.5 + s * 2.4 + idx)) * vis;
