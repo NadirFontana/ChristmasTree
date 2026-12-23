@@ -1403,16 +1403,14 @@ function smoother(x) {
 
 // ---- Due nuove animazioni cinematografiche 3D (stessa magia poetica e volumetrica di index.html!) ----
 // Dopo l'ingresso in volo (0..5.8s) che accende "Buon Natale", il loop alterna fluidamente 2 spettacoli ogni 18.0s:
-//   ANIMAZIONE 1 (0.0 .. 9.0s) — "VORTICE DI STELLE & CASCATA DI REGALI LUMINOSI":
-//     Volo celeste maestoso in virata 3D panoramica con Rudolph al galoppo aereo lento e articolato;
-//     una doppia elica dorata 3D di polvere di stelle e brina (come il festone luminoso di index.html!)
-//     avvolge la slitta e Rudolph in vera profondita' 3D (davanti/dietro), mentre dal sacco fluttuano
-//     5 pacchetti luminosi 3D sospesi a paracadute di stelle che scendono dolcemente sul villaggio alpino!
-//   ANIMAZIONE 2 (9.0 .. 18.0s) — "IL FARO DI RUDOLPH, LA CORONA DI NEVE 3D & LA STELLA DI NATALE":
+//   ANIMAZIONE 1 (0.0 .. 9.0s) — "VOLO CELESTE & CASCATA DI REGALI LUMINOSI":
+//     Volo celeste maestoso in virata 3D panoramica con Rudolph al galoppo aereo lento e articolato,
+//     mentre dal sacco fluttuano 5 pacchetti luminosi 3D sospesi a paracadute di stelle che scendono
+//     dolcemente sul villaggio alpino!
+//   ANIMAZIONE 2 (9.0 .. 18.0s) — "IL FARO DI RUDOLPH & LA STELLA DI NATALE":
 //     Planata eroica in 3/4: Rudolph si impenna con grazia araldica (ginocchia anteriori piegate alte in posa scultorea)
 //     irradiando dal naso rosso un fascio volumetrico 3D di luce calda nel cielo notturno; Babbo Natale
-//     solleva la Stella di Natale 3D sfaccettata che illumina di riflessi d'oro il suo volto e la slitta,
-//     mentre una corona orbitale 3D inclinata di cristalli di neve e lucine natalizie ruota attorno a entrambi!
+//     solleva la Stella di Natale 3D sfaccettata che illumina di riflessi d'oro il suo volto e la slitta!
 const LOOP_START  = 6.00;
 const LOOP_PERIOD = 18.0;
 const STARFALL_SPAWNS = [0.75, 2.05, 3.35, 4.65, 5.95]; // 5 regali luminosi a paracadute di stelle nell'Animazione 1
@@ -1428,8 +1426,8 @@ const GIFT_PALETTES = [
 let manualBeaconStart = -999;
 
 function computeSceneActs(curT) {
-  let anim1Blend = 0; // 0..1: Vortice di Stelle & Cascata di Regali Luminosi
-  let anim2Blend = 0; // 0..1: Faro di Rudolph, Corona di Neve 3D & Stella di Babbo Natale
+  let anim1Blend = 0; // 0..1: Volo Celeste & Cascata di Regali Luminosi
+  let anim2Blend = 0; // 0..1: Faro di Rudolph & Stella di Babbo Natale
   let relCyc = -1;
   let cycleIdx = 0;
 
@@ -1448,63 +1446,7 @@ function computeSceneActs(curT) {
   return { anim1Blend, anim2Blend, relCyc, cycleIdx };
 }
 
-// ---- ANIMAZIONE 1 (A): Doppia Spirale Dorata 3D luminosa che avvolge Rudolph e la Slitta (come il festone di index.html!) ----
-function drawMagicFlightSpirals(anim1, curT, projectLocal) {
-  if (anim1 <= 0.02) return;
-  const goldC = themeRGB.gold;
-  const iceC  = [0.80, 0.96, 1.00];
-  const snowC = [0.99, 0.99, 1.00];
-  const noseC = themeRGB.nose;
-  const holly = [0.24, 0.94, 0.52];
-
-  // Due nastri elicoidali 3D densi e luminosi che si intrecciano dal naso di Rudolph attorno alla slitta fino alla scia di cometa!
-  const steps = 250;
-  for (let strand = 0; strand < 2; strand++) {
-    const phaseOff = strand * Math.PI;
-    for (let k = 0; k <= steps; k++) {
-      const u = k / steps; // 0 = davanti a Rudolph (+0.78), 1 = scia cometa dietro la slitta (-1.52)
-      const lx = 0.78 - u * 2.30;
-      const env = Math.sin(Math.min(1, u * 1.12) * Math.PI) * 0.80 + 0.20 * (1 - u);
-      const radY = 0.15 + 0.25 * env;
-      const radZ = 0.18 + 0.28 * env;
-      const ang = u * TAU * 2.75 - curT * 2.25 + phaseOff;
-      const ly = 0.44 + Math.sin(ang) * radY + Math.sin(u * 4.5 - curT * 1.4) * 0.028;
-      const lz = Math.cos(ang) * radZ;
-
-      const pr = projectLocal(lx, ly, lz);
-      if (pr.c < 1 || pr.c >= COLS - 1 || pr.r < 1 || pr.r >= ROWS - 1) continue;
-      const ci = pr.r * COLS + pr.c;
-      if (pr.z + 0.010 <= zbuf[ci]) continue; // Vera profondita' 3D: passa DAVANTI e DIETRO slitta e Rudolph!
-
-      const fadeEnds = smoother(u / 0.07) * smoother((1 - u) / 0.20);
-      const shimmer = 0.72 + 0.34 * Math.sin(curT * 8.0 - u * 28 + strand * 3.1);
-      const depthLit = 0.72 + 0.36 * Math.max(0, Math.cos(ang));
-      const lum = Math.min(1.18, anim1 * fadeEnds * shimmer * depthLit * 1.16);
-      if (lum < 0.15) continue;
-
-      const isSpark = (k % 11 === 0);
-      const isBulb  = (k % 17 === 5);
-      let col;
-      if (isBulb) col = (k % 34 === 5) ? noseC : holly;
-      else if (isSpark) col = snowC;
-      else col = strand === 0 ? goldC : iceC;
-
-      const code = isSpark ? 64 : isBulb ? 79 : lum > 0.90 ? 42 : lum > 0.62 ? 61 : lum > 0.38 ? 43 : 126; // @ O * = + ~
-      setCell(ci, code, Math.min(1, col[0] * lum), Math.min(1, col[1] * lum), Math.min(1, col[2] * lum));
-
-      // Piccolo spessore luminoso del nastro dorato sulla parte frontale per effetto festone prezioso!
-      if (Math.cos(ang) > 0.10 && (k % 3 === 0) && pr.r + 1 < ROWS - 1) {
-        const si = (pr.r + 1) * COLS + pr.c;
-        if (pr.z + 0.004 > zbuf[si]) {
-          const sLum = lum * 0.62;
-          setCell(si, (k % 6 === 0) ? 43 : 46, Math.min(1, col[0] * sLum), Math.min(1, col[1] * sLum), Math.min(1, col[2] * sLum));
-        }
-      }
-    }
-  }
-}
-
-// ---- ANIMAZIONE 1 (B): Cascata Poetica di Pacchetti Luminosi 3D sospesi a Paracadute di Stelle verso il Villaggio! ----
+// ---- ANIMAZIONE 1: Cascata Poetica di Pacchetti Luminosi 3D sospesi a Paracadute di Stelle verso il Villaggio! ----
 function drawStarfallGifts(Q, acts, curT, projectLocal, ca, sa, cp, sp) {
   if (acts.relCyc < 0 || !Q.giftCube) return;
   const cube = Q.giftCube;
@@ -1681,16 +1623,13 @@ function drawSantaMagicStar3D(Q, starPos, anim2, curT, projectLocal, ca, sa, cp,
   }
 }
 
-// ---- ANIMAZIONE 2 (B): Fascio Volumetrico 3D dal Naso-Faro di Rudolph & Corona Orbitale 3D di Cristalli di Neve! ----
-function drawBeaconAndSnowHalo(nosePos, anim2, curT, projectLocal) {
+// ---- ANIMAZIONE 2 (B): Fascio Volumetrico 3D dal Naso-Faro di Rudolph! ----
+function drawRudolphBeacon(nosePos, anim2, curT, projectLocal) {
   if (anim2 <= 0.02) return;
   const goldC = themeRGB.gold;
   const noseC = themeRGB.nose;
-  const iceC  = [0.80, 0.96, 1.00];
-  const snowC = [0.99, 0.99, 1.00];
-  const holly = [0.24, 0.94, 0.52];
 
-  // 1. Cono volumetrico luminoso dal naso-faro di Rudolph (brilla sopra l'aurora rispettando solo zbuf 3D!)
+  // Cono volumetrico luminoso dal naso-faro di Rudolph (brilla sopra l'aurora rispettando solo zbuf 3D!)
   const beamPitch = 0.22 + 0.14 * Math.sin(curT * 1.15);
   const cB = Math.cos(beamPitch), sB = Math.sin(beamPitch);
   for (let d = 1; d <= 28; d++) {
@@ -1719,50 +1658,6 @@ function drawBeaconAndSnowHalo(nosePos, anim2, curT, projectLocal) {
       const cb = noseC[2] * (1 - warmMix) + goldC[2] * warmMix;
       const code = isEdge ? (j === 0 ? 47 : 45) : (lum > 0.56 && (j + d) % 3 === 0) ? 42 : lum > 0.38 ? 43 : lum > 0.24 ? 58 : 46;
       setCell(ci, code, Math.min(1, cr * lum), Math.min(1, cg * lum), Math.min(1, cb * lum));
-    }
-  }
-
-  // 2. Corona Orbitale 3D inclinata di cristalli di neve, lucine natalizie e nastro d'oro (passa DAVANTI e DIETRO in 3D!)
-  const ringPts = 180;
-  const tiltR = 0.27;
-  const cT = Math.cos(tiltR), sT = Math.sin(tiltR);
-  const haloCols = [goldC, snowC, iceC, noseC, holly];
-  for (let k = 0; k < ringPts; k++) {
-    const baseA = (TAU * k) / ringPts + curT * 0.52;
-    const radScale = 0.86 + 0.14 * smoother(anim2);
-    const wave = Math.sin(baseA * 5 - curT * 2.2) * 0.025;
-    const ux = Math.cos(baseA) * (0.96 + wave) * radScale;
-    const uz = Math.sin(baseA) * (0.48 + wave * 0.5) * radScale;
-    const uy = Math.sin(baseA * 2 + curT * 1.4) * 0.045;
-    const lx = 0.02 + ux * cT - uy * sT;
-    const ly = 0.45 + ux * sT + uy * cT;
-    const lz = uz;
-
-    const pr = projectLocal(lx, ly, lz);
-    if (pr.c < 1 || pr.c >= COLS - 1 || pr.r < 1 || pr.r >= ROWS - 1) continue;
-    const ci = pr.r * COLS + pr.c;
-    if (pr.z + 0.012 <= zbuf[ci]) continue; // Vera profondita' 3D davanti e dietro slitta & Rudolph!
-
-    const depthFade = 0.62 + 0.44 * (0.5 + 0.5 * Math.sin(baseA));
-    const tw = 0.72 + 0.32 * Math.sin(curT * 6.8 + k * 1.7);
-    const lum = Math.min(1.18, anim2 * depthFade * tw * 1.12);
-    if (lum < 0.15) continue;
-
-    const isCrystal = (k % 15 === 0);
-    const isLight   = (k % 15 === 7);
-    const col = isCrystal ? snowC : isLight ? haloCols[((k / 7) | 0) % haloCols.length] : (k % 2 === 0 ? goldC : iceC);
-    const code = isCrystal ? 64 : isLight ? 79 : (k % 4 === 0) ? 42 : (k % 2 === 0) ? 43 : 126; // @ O * + ~
-    setCell(ci, code, Math.min(1, col[0] * lum), Math.min(1, col[1] * lum), Math.min(1, col[2] * lum));
-
-    // Cristalli di neve ASCII scintillanti attorno ai nodi principali della corona!
-    if (isCrystal && lum > 0.55) {
-      for (const [dc, dr, ch] of [[-1, 0, 45], [1, 0, 45], [0, -1, 124], [0, 1, 124]]) {
-        const sc = pr.c + dc, sr = pr.r + dr;
-        if (sc < 1 || sc >= COLS - 1 || sr < 1 || sr >= ROWS - 1) continue;
-        const si = sr * COLS + sc;
-        if (pr.z + 0.008 <= zbuf[si]) continue;
-        setCell(si, ch, Math.min(1, iceC[0] * lum * 0.78), Math.min(1, iceC[1] * lum * 0.78), Math.min(1, iceC[2] * lum * 0.85));
-      }
     }
   }
 }
@@ -1991,8 +1886,8 @@ function frame(Q, t, yawUser) {
   }
 
   // 3. Cinematica cinematografica 3D in 2 spettacoli (stessa magia poetica e volumetrica di index.html!):
-  //    Animazione 1 -> Vortice di Stelle (doppia elica dorata 3D avvolgente) + volo celeste bancato + regali a paracadute di stelle!
-  //    Animazione 2 -> Il Faro di Rudolph (impennata araldica + fascio volumetrico) + Corona Orbitale 3D di Neve + Stella 3D di Babbo!
+  //    Animazione 1 -> Volo celeste bancato + cascata di regali luminosi a paracadute di stelle!
+  //    Animazione 2 -> Il Faro di Rudolph (impennata araldica + fascio volumetrico) + Stella 3D di Babbo!
   const yaw = mot.autoYaw + yawUser;
   const ca = Math.cos(yaw), sa = Math.sin(yaw);
   const cp = Math.cos(mot.pitch), sp = Math.sin(mot.pitch);
@@ -2394,13 +2289,12 @@ function frame(Q, t, yawUser) {
   drawRein([-0.085, 0.305,  0.115], [colX, colY,  0.056]);
   drawRein([-0.085, 0.305, -0.115], [colX, colY, -0.056]);
 
-  // 6b. ANIMAZIONE 1: Doppia Spirale Dorata 3D avvolgente + Cascata di Regali Luminosi a Paracadute di Stelle!
-  drawMagicFlightSpirals(a1, t, projectLocal);
+  // 6b. ANIMAZIONE 1: Cascata di Regali Luminosi a Paracadute di Stelle!
   drawStarfallGifts(Q, acts, t, projectLocal, ca, sa, cp, sp);
 
-  // 6c. ANIMAZIONE 2: Stella di Natale 3D sfaccettata di Babbo + Fascio-Faro di Rudolph + Corona Orbitale 3D di Neve!
+  // 6c. ANIMAZIONE 2: Stella di Natale 3D sfaccettata di Babbo + Fascio-Faro di Rudolph!
   drawSantaMagicStar3D(Q, starLoc, a2, t, projectLocal, ca, sa, cp, sp);
-  drawBeaconAndSnowHalo([noseLocX, noseLocY, noseLocZ], a2, t, projectLocal);
+  drawRudolphBeacon([noseLocX, noseLocY, noseLocZ], a2, t, projectLocal);
 
   // 7. Bagliore volumetrico e raggi magici attorno al naso rosso di Rudolph!
   const nosePr = projectLocal(noseLocX, noseLocY, noseLocZ);
