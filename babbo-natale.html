@@ -1401,20 +1401,21 @@ function smoother(x) {
   return s * s * s * (s * (s * 6 - 15) + 10);
 }
 
-// ---- Due nuove animazioni cinematografiche 3D (stessa magia poetica e volumetrica di index.html!) ----
-// Dopo l'ingresso in volo (0..5.8s) che accende "Buon Natale", il loop alterna fluidamente 2 spettacoli ogni 18.0s:
-//   ANIMAZIONE 1 (0.0 .. 9.0s) — "VOLO CELESTE & CASCATA DI REGALI LUMINOSI":
-//     Volo celeste maestoso in virata 3D panoramica con Rudolph al galoppo aereo lento e articolato,
-//     mentre dal sacco fluttuano 5 pacchetti luminosi 3D sospesi a paracadute di stelle che scendono
-//     dolcemente sul villaggio alpino!
-//   ANIMAZIONE 2 (9.0 .. 18.0s) — "IL FARO DI RUDOLPH & LA STELLA DI NATALE":
-//     Planata eroica in 3/4: Rudolph si impenna con grazia araldica (ginocchia anteriori piegate alte in posa scultorea)
-//     irradiando dal naso rosso un fascio volumetrico 3D di luce calda nel cielo notturno; Babbo Natale
-//     solleva la Stella di Natale 3D sfaccettata che illumina di riflessi d'oro il suo volto e la slitta!
-const LOOP_START  = 6.00;
-const LOOP_PERIOD = 18.0;
-const STARFALL_SPAWNS = [0.75, 2.05, 3.35, 4.65, 5.95]; // 5 regali luminosi a paracadute di stelle nell'Animazione 1
-const STARFALL_LIFE   = 3.45;
+// ---- Animazione di default (Pacchi) + Animazione della Stella controllata dai fuochi d'artificio ----
+// Dopo l'ingresso in volo (0..5.8s) che accende "Buon Natale":
+//   - DEFAULT (loop continuo): "VOLO CELESTE & CASCATA DI REGALI LUMINOSI"
+//     Volo celeste bancato in 3D con Rudolph al galoppo aereo articolato e lancio continuo
+//     di pacchetti 3D sospesi a paracadute di stelle che planano sul villaggio alpino.
+//   - CON FUOCHI D'ARTIFICIO (click nel cielo, tasto F o [*]): "IL FARO DI RUDOLPH & LA STELLA DI NATALE"
+//     Resta attiva finche' si continuano a sparare fuochi d'artificio; quando si smette per 2.0s
+//     riprende subito il lancio dei pacchi, e l'animazione della Stella puo' ripetersi dopo almeno
+//     1.0s da quando ha ripreso a lanciare doni.
+const LOOP_START                = T_SETTLE;
+const GIFT_INTERVAL             = 1.35;
+const STARFALL_LIFE             = 3.45;
+const STAR_HOLD_AFTER_FIRE      = 2.00;
+const STAR_COOLDOWN_AFTER_GIFTS = 1.00;
+const STAR_BLEND_SPEED          = 1 / 0.55;
 const STARFALL_TARGETS_X = [-0.98, 0.88, -0.82, 0.96, -0.74]; // tutti nel cielo aperto a sinistra e a destra del villaggio!
 const GIFT_PALETTES = [
   [RED,   GOLD],
@@ -1423,32 +1424,74 @@ const GIFT_PALETTES = [
   [PLUM,  CREAM],
   [GOLD,  RED]
 ];
-let manualBeaconStart = -999;
+
+let animState = "gifts";   // "gifts" (default) | "star" (attiva finche' spari fuochi d'artificio)
+let starPhase = 0;         // 0..1 -> smoother(starPhase) per transizione C² morbida
+let starLastFireT = -999;  // t dell'ultimo fuoco d'artificio durante la Stella
+let giftsResumedAt = -999; // t in cui e' ripreso il lancio doni (cooldown minimo 1.0s per ripetere)
+let nextGiftSpawnT = LOOP_START + 0.45;
+let giftSeq = 0;
+const activeGifts = [];
+
+function spawnGiftAt(bornT) {
+  activeGifts.push({
+    born: bornT,
+    k: giftSeq % STARFALL_TARGETS_X.length,
+    palIdx: giftSeq % GIFT_PALETTES.length,
+    seq: giftSeq
+  });
+  giftSeq++;
+}
+
+function seedDefaultGiftsForTime(curT) {
+  activeGifts.length = 0;
+  giftSeq = 0;
+  nextGiftSpawnT = LOOP_START + 0.45;
+  if (curT < LOOP_START) return;
+  while (nextGiftSpawnT <= curT) {
+    if (curT - nextGiftSpawnT <= STARFALL_LIFE) spawnGiftAt(nextGiftSpawnT);
+    else giftSeq++;
+    nextGiftSpawnT += GIFT_INTERVAL;
+  }
+}
+
+function updateAnimationState(curT, dt) {
+  if (curT < LOOP_START) {
+    animState = "gifts";
+    starPhase = 0;
+    return;
+  }
+  if (animState === "star" && curT - starLastFireT >= STAR_HOLD_AFTER_FIRE) {
+    animState = "gifts";
+    giftsResumedAt = curT;
+    spawnGiftAt(curT);
+    nextGiftSpawnT = curT + GIFT_INTERVAL;
+  }
+  if (animState === "star") {
+    starPhase = Math.min(1, starPhase + dt * STAR_BLEND_SPEED);
+  } else {
+    starPhase = Math.max(0, starPhase - dt * STAR_BLEND_SPEED);
+    while (nextGiftSpawnT <= curT) {
+      spawnGiftAt(nextGiftSpawnT);
+      nextGiftSpawnT += GIFT_INTERVAL;
+    }
+  }
+  for (let i = activeGifts.length - 1; i >= 0; i--) {
+    if (curT - activeGifts[i].born > STARFALL_LIFE) activeGifts.splice(i, 1);
+  }
+}
 
 function computeSceneActs(curT) {
-  let anim1Blend = 0; // 0..1: Volo Celeste & Cascata di Regali Luminosi
-  let anim2Blend = 0; // 0..1: Faro di Rudolph & Stella di Babbo Natale
-  let relCyc = -1;
-  let cycleIdx = 0;
-
-  if (manualBeaconStart >= 0 && curT >= manualBeaconStart && curT < manualBeaconStart + 6.5) {
-    const a = curT - manualBeaconStart;
-    anim2Blend = smoother(a / 1.1) * smoother((6.5 - a) / 1.4);
-  } else if (curT >= LOOP_START) {
-    const rel = curT - LOOP_START;
-    cycleIdx = Math.floor(rel / LOOP_PERIOD);
-    relCyc = rel % LOOP_PERIOD;
-    // Transizione C² ultra-morbida con cross-fade continuo tra Animazione 1 (0..9s) e Animazione 2 (9..18s)!
-    anim1Blend = smoother(relCyc / 1.45) * smoother((9.55 - relCyc) / 1.75);
-    anim2Blend = smoother((relCyc - 8.35) / 1.75) * smoother((LOOP_PERIOD - relCyc) / 1.65);
-  }
-
-  return { anim1Blend, anim2Blend, relCyc, cycleIdx };
+  if (curT < LOOP_START) return { anim1Blend: 0, anim2Blend: 0 };
+  const introG = smoother((curT - LOOP_START) / 0.90);
+  const anim2Blend = smoother(starPhase);
+  const anim1Blend = introG * (1 - anim2Blend);
+  return { anim1Blend, anim2Blend };
 }
 
 // ---- ANIMAZIONE 1: Cascata Poetica di Pacchetti Luminosi 3D sospesi a Paracadute di Stelle verso il Villaggio! ----
-function drawStarfallGifts(Q, acts, curT, projectLocal, ca, sa, cp, sp) {
-  if (acts.relCyc < 0 || !Q.giftCube) return;
+function drawStarfallGifts(Q, curT, projectLocal, ca, sa, cp, sp) {
+  if (!activeGifts.length || !Q.giftCube) return;
   const cube = Q.giftCube;
   const goldC = themeRGB.gold;
   const iceC  = [0.80, 0.95, 1.00];
@@ -1487,11 +1530,13 @@ function drawStarfallGifts(Q, acts, curT, projectLocal, ca, sa, cp, sp) {
     }
   };
 
-  for (let k = 0; k < STARFALL_SPAWNS.length; k++) {
-    const gAge = acts.relCyc - STARFALL_SPAWNS[k];
+  for (let idx = 0; idx < activeGifts.length; idx++) {
+    const g = activeGifts[idx];
+    const gAge = curT - g.born;
     if (gAge < 0 || gAge > STARFALL_LIFE) continue;
     const u = gAge / STARFALL_LIFE;
-    const [bCol, rCol] = GIFT_PALETTES[(acts.cycleIdx * 5 + k) % GIFT_PALETTES.length];
+    const k = g.k;
+    const [bCol, rCol] = GIFT_PALETTES[g.palIdx];
     const targetX = STARFALL_TARGETS_X[k] * xSpan;
 
     // Parte in spirale luminosa sopra il sacco, resta sempre ben sotto "Buon Natale" e plana dolcemente sul villaggio!
@@ -2290,7 +2335,7 @@ function frame(Q, t, yawUser) {
   drawRein([-0.085, 0.305, -0.115], [colX, colY, -0.056]);
 
   // 6b. ANIMAZIONE 1: Cascata di Regali Luminosi a Paracadute di Stelle!
-  drawStarfallGifts(Q, acts, t, projectLocal, ca, sa, cp, sp);
+  drawStarfallGifts(Q, t, projectLocal, ca, sa, cp, sp);
 
   // 6c. ANIMAZIONE 2: Stella di Natale 3D sfaccettata di Babbo + Fascio-Faro di Rudolph!
   drawSantaMagicStar3D(Q, starLoc, a2, t, projectLocal, ca, sa, cp, sp);
@@ -2544,7 +2589,7 @@ let userYaw = 0, userTilt = 0, lastInteractMs = 0, returningHome = false;
 let dragging = false, dragX = 0, dragY = 0, moved = false;
 
 const QS = new URLSearchParams(location.search);
-if (QS.has("t")) { t = +QS.get("t"); paused = true; }
+if (QS.has("t")) { t = +QS.get("t"); paused = true; seedDefaultGiftsForTime(t); }
 if (QS.has("tilt")) { userTilt = clampUserTilt(+QS.get("tilt")); lastInteractMs = performance.now(); }
 if (QS.has("yaw"))  { userYaw = +QS.get("yaw"); lastInteractMs = performance.now(); }
 if (QS.get("panel") === "colors") { studioPanel.classList.add("open"); btnStudio.classList.add("active"); }
@@ -2554,7 +2599,10 @@ function render(now) {
   let dt = 0.016;
   if (last !== null) {
     dt = Math.min(0.1, (now - last) / 1000);
-    if (!paused) t += dt;
+    if (!paused) {
+      t += dt;
+      updateAnimationState(t, dt);
+    }
   }
   last = now;
 
@@ -2605,8 +2653,21 @@ function togglePause() {
   btnPause.textContent = paused ? "[>]" : "[||]";
 }
 function replayScene() {
-  t = 0; userYaw = 0; userTilt = 0; manualBeaconStart = -999; bursts.length = 0;
+  t = 0; userYaw = 0; userTilt = 0; bursts.length = 0;
+  animState = "gifts"; starPhase = 0; starLastFireT = -999; giftsResumedAt = -999;
+  seedDefaultGiftsForTime(0);
   if (paused) togglePause();
+}
+function triggerFirework(col, row) {
+  spawnBurst(col, row);
+  cheerBoostUntil = t + 2.6;
+  if (t < LOOP_START) return;
+  if (animState === "star") {
+    starLastFireT = t;
+  } else if (t - giftsResumedAt >= STAR_COOLDOWN_AFTER_GIFTS) {
+    animState = "star";
+    starLastFireT = t;
+  }
 }
 function savePng() {
   const a = document.createElement("a");
@@ -2623,9 +2684,7 @@ btnStudio.addEventListener("click", () => {
 btnPause.addEventListener("click", togglePause);
 document.getElementById("btnReplay").addEventListener("click", replayScene);
 document.getElementById("btnFire").addEventListener("click", () => {
-  cheerBoostUntil = t + 2.6;
-  if (t >= T_SETTLE && computeSceneActs(t).anim2Blend < 0.2) manualBeaconStart = t;
-  spawnBurst(Math.round(COLS * (0.20 + Math.random() * 0.60)), Math.round(ROWS * (0.14 + Math.random() * 0.24)));
+  triggerFirework(Math.round(COLS * (0.20 + Math.random() * 0.60)), Math.round(ROWS * (0.14 + Math.random() * 0.24)));
 });
 document.getElementById("btnSaveQuick").addEventListener("click", savePng);
 document.getElementById("btnHide").addEventListener("click", () => document.body.classList.toggle("clean-ui"));
@@ -2647,7 +2706,7 @@ addEventListener("keydown", e => {
   if (e.code === "KeyS")   savePng();
   if (e.code === "KeyC")   btnStudio.click();
   if (e.code === "KeyH")   document.getElementById("btnHide").click();
-  if (e.code === "KeyF")   { cheerBoostUntil = t + 2.6; if (t >= T_SETTLE && computeSceneActs(t).anim2Blend < 0.2) manualBeaconStart = t; spawnBurst(Math.round(COLS * (0.20 + Math.random() * 0.60)), Math.round(ROWS * (0.14 + Math.random() * 0.24))); }
+  if (e.code === "KeyF")   triggerFirework(Math.round(COLS * (0.20 + Math.random() * 0.60)), Math.round(ROWS * (0.14 + Math.random() * 0.24)));
   if (e.code === "Escape") { studioPanel.classList.remove("open"); btnStudio.classList.remove("active"); }
 });
 
@@ -2673,9 +2732,7 @@ canvas.addEventListener("pointerup", e => {
     const rect = canvas.getBoundingClientRect();
     const col = Math.round(((e.clientX - rect.left) / rect.width) * COLS);
     const row = Math.round(((e.clientY - rect.top) / rect.height) * ROWS);
-    cheerBoostUntil = t + 2.6;
-    if (t >= T_SETTLE && computeSceneActs(t).anim2Blend < 0.2) manualBeaconStart = t;
-    spawnBurst(Math.max(8, Math.min(COLS - 8, col)), Math.max(6, Math.min(ROWS - 12, row)));
+    triggerFirework(Math.max(8, Math.min(COLS - 8, col)), Math.max(6, Math.min(ROWS - 12, row)));
   }
   dragging = false;
 });

@@ -2,9 +2,9 @@
 
 Cartolina natalizia interattiva 100% in stile ASCII 3D, full-screen e responsive, senza dipendenze esterne. Include due pagine:
 - **`index.html`** — Albero di Natale 3D con stella, Babbo Natale con renne in orbita e morphing QR Code.
-- **`babbo-natale.html`** — Scenetta 3D dedicata solo a **Babbo Natale sulla slitta** (con filo di lucine natalizie a 4 circuiti) e **Rudolph** articolato dal naso rosso luminoso, con la stessa scritta 3D **"Buon Natale"** e lo stesso sfondo invernale di `index.html`; nel loop con transizioni fluide $C^2$ si alternano 2 spettacoli 3D cinematografici:
-  1. **Volo Celeste & Cascata di Regali Luminosi**: volo celeste bancato in 3D con Rudolph al galoppo aereo articolato, mentre 5 pacchetti 3D scendono dolcemente sul villaggio alpino sospesi a paracadute di stelle dorate.
-  2. **Il Faro di Rudolph & la Stella di Natale**: Rudolph si impenna con grazia araldica irradiando dal naso un fascio volumetrico caldo nel cielo, mentre Babbo Natale solleva una Stella di Natale 3D sfaccettata che riflette luce d'oro sulla slitta e l'aurora si tinge di riflessi dorati.
+- **`babbo-natale.html`** — Scenetta 3D dedicata solo a **Babbo Natale sulla slitta** (con filo di lucine natalizie a 4 circuiti) e **Rudolph** articolato dal naso rosso luminoso, con la stessa scritta 3D **"Buon Natale"** e lo stesso sfondo invernale di `index.html`:
+  - **Default (loop continuo) — Volo Celeste & Cascata di Regali Luminosi**: volo celeste bancato in 3D con Rudolph al galoppo aereo articolato e lancio continuo di pacchetti 3D che scendono dolcemente sul villaggio alpino sospesi a paracadute di stelle dorate.
+  - **Con fuochi d'artificio (click nel cielo, `F` o `[*]`) — Il Faro di Rudolph & la Stella di Natale**: Rudolph si impenna con grazia araldica irradiando dal naso un fascio volumetrico caldo nel cielo mentre Babbo Natale solleva la Stella di Natale 3D sfaccettata con riflessi dorati. Resta attiva finché spari fuochi d'artificio, riprende i pacchi 2 secondi dopo l'ultimo fuoco e si può ripetere dopo almeno 1 secondo dalla ripresa del lancio dei doni.
 
 ## Funzionalità
 - **Albero di Natale 3D in ASCII** con cono di solo albero a punta affilata e stella 3D a 5 punte poggiata direttamente in cima, rotazione orizzontale a 360° con inclinazione verticale controllata e ritorno automatico alla posizione iniziale dopo 7 secondi di inattività.
