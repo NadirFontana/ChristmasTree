@@ -60,6 +60,9 @@
     border: 1px solid var(--border);
     padding: 7px 10px;
     cursor: pointer;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
     backdrop-filter: blur(8px);
     -webkit-backdrop-filter: blur(8px);
     transition: border-color 0.15s, color 0.15s, background 0.15s;
@@ -201,7 +204,7 @@
     padding-top: 8px;
     border-top: 1px dashed var(--border);
   }
-  .row-btns .abtn { flex: 1; text-align: center; padding: 6px 7px; font-size: 11px; }
+  .row-btns .abtn { flex: 1; text-align: center; justify-content: center; padding: 6px 7px; font-size: 11px; }
   .pbtn {
     font-family: var(--mono);
     font-size: 10.5px;
@@ -238,6 +241,7 @@
 
 <!-- Toolbar ASCII in basso a destra (come versione precedente) -->
 <div class="ascii-bar">
+  <a class="abtn" href="babbo-natale.html" title="Vai alla pagina di Babbo Natale e Rudolph">[BABBO &gt;]</a>
   <button class="abtn gold" id="btnStudio" title="Colori e condivisione (C)">[* COLORI]</button>
   <button class="abtn" id="btnQrMode" title="Trasforma l'albero in QR Code (Q)">[# QR]</button>
   <button class="abtn" id="btnPause" title="Pausa / Riprendi (Spazio)">[||]</button>

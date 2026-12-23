@@ -1600,15 +1600,15 @@ function drawTrailingOhWords(headPr, acts, curT) {
   // - Desktop: subito a sinistra del volto/cappello di Babbo, scorre indietro ben spaziata sotto la luna e "Buon Natale";
   // - Mobile: nasce subito sopra il cappello di Babbo e fluttua indietro-su passando pulita sopra la luna crescente!
   const driftSpeedC = isWide ? 25.5 : 15.0;
-  const driftSpeedR = isWide ? 0.35 : -5.6;
-  const minR = isWide ? Math.max(STAR_ROW + 5, 29) : Math.max(24, STAR_ROW - 11);
+  const driftSpeedR = isWide ? 0.35 : -4.9;
+  const minR = isWide ? Math.max(STAR_ROW + 8, 32) : Math.max(25, STAR_ROW - 10);
   const maxR = isWide
-    ? Math.max(minR + 2, Math.min(ROWS - gh - 4, headPr.r - 3))
-    : Math.max(minR + 2, Math.min(STAR_ROW + 2, headPr.r - gh - 15));
+    ? Math.max(minR + 2, Math.min(ROWS - gh - 4, headPr.r + 3))
+    : Math.max(minR + 2, Math.min(STAR_ROW + 5, headPr.r - gh - 12));
   const originC = isWide ? (headPr.c - gw - 9) : Math.max(24, headPr.c + 5);
   const originR = isWide
-    ? Math.max(minR, Math.min(maxR, headPr.r - Math.round(gh * 0.95)))
-    : Math.max(minR + 2, Math.min(maxR, STAR_ROW - 1));
+    ? Math.max(minR, Math.min(maxR, headPr.r - Math.round(gh * 0.45)))
+    : Math.max(minR + 2, Math.min(maxR, STAR_ROW + 2));
 
   // Stessi 4 circuiti di lucine natalizie di drawCursiveSign ("Buon Natale")!
   const circuitStates = [0, 1, 2, 3].map(ch => {
