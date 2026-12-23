@@ -548,6 +548,25 @@ function buildHeroScene3D() {
     }
   }
 
+  // Filo di lucine natalizie drappeggiate lungo entrambi i bordi dorati della slitta (mat=8 -> scintillio 4 circuiti come index.html!)
+  const sleighBulbCols = [
+    [1.00, 0.86, 0.36], // oro caldo
+    [1.00, 0.30, 0.34], // rubino
+    [0.68, 0.92, 1.00], // ghiaccio
+    [1.00, 0.97, 0.82]  // champagne
+  ];
+  for (const side of [-1, 1]) {
+    for (let k = 0; k < 14; k++) {
+      const u = 0.05 + (k / 13) * 0.90;
+      const sx = -0.64 + u * 0.56;
+      const flare = 0.148 + 0.022 * Math.sin(u * Math.PI) + (u > 0.75 ? -0.022 * ((u - 0.75) / 0.25) : 0);
+      const yTop = sleighWallTop(u) - 0.012 - Math.abs(Math.sin(k * 1.1)) * 0.020;
+      const zB = side * (flare * 1.05 + 0.008);
+      const bCol = sleighBulbCols[(k + (side > 0 ? 0 : 2)) % sleighBulbCols.length];
+      pushPt(sx, yTop, zB, [0, 0.25, side], bCol, 8, 0, (k % 4) + R() * 0.25);
+    }
+  }
+
   // Sacco di regali pieno dietro Babbo Natale + 3 pacchetti colorati che spuntano!
   addEllipsoid(-0.525, 0.37, 0.0, 0.095, 0.125, 0.120, 380, SACK, 0, 0);
   // Collare dorato del sacco
@@ -787,7 +806,41 @@ function buildHeroScene3D() {
   for (const s of fibSphere(36)) {
     giftCube.push([s[0] * 0.024, sG * 0.5 + 0.012 + s[1] * 0.015, s[2] * 0.020, s[0], s[1], s[2], 1]);
   }
+  // Modello 3D sfaccettato della Stella di Natale a 5 punte (stessa geometria bipiramidale 3D di index.html!)
+  // che sboccia nella mano di Babbo Natale nell'Animazione 2!
+  const magicStar = [];
+  const sVerts = [[0, 0, 0.028], [0, 0, -0.028]];
+  for (let k = 0; k < 10; k++) {
+    const ang = Math.PI / 2 + (k * TAU) / 10;
+    const rad = (k % 2 === 0) ? 0.092 : 0.038;
+    sVerts.push([Math.cos(ang) * rad, Math.sin(ang) * rad, 0]);
+  }
+  for (let side = 0; side < 2; side++) {
+    const apex = sVerts[side];
+    for (let k = 0; k < 10; k++) {
+      const v1 = sVerts[2 + k], v2 = sVerts[2 + ((k + 1) % 10)];
+      const e1 = [v1[0] - apex[0], v1[1] - apex[1], v1[2] - apex[2]];
+      const e2 = [v2[0] - apex[0], v2[1] - apex[1], v2[2] - apex[2]];
+      const rawN = side === 0
+        ? [e1[1]*e2[2] - e1[2]*e2[1], e1[2]*e2[0] - e1[0]*e2[2], e1[0]*e2[1] - e1[1]*e2[0]]
+        : [e2[1]*e1[2] - e2[2]*e1[1], e2[2]*e1[0] - e2[0]*e1[2], e2[0]*e1[1] - e2[1]*e1[0]];
+      const fn = norm3(rawN);
+      for (let m = 0; m < 15; m++) {
+        let a = R(), b = R();
+        if (a + b > 1) { a = 1 - a; b = 1 - b; }
+        const c = 1 - a - b;
+        magicStar.push([
+          apex[0]*a + v1[0]*b + v2[0]*c,
+          apex[1]*a + v1[1]*b + v2[1]*c,
+          apex[2]*a + v1[2]*b + v2[2]*c,
+          fn[0], fn[1], fn[2],
+          (b > 0.65 || c > 0.65) ? 1 : 0
+        ]);
+      }
+    }
+  }
   Q.giftCube = giftCube;
+  Q.magicStar = magicStar;
   return Q;
 }
 
@@ -1163,11 +1216,13 @@ function drawVillageLights(bg, t) {
   }
 }
 
-function drawAurora(t) {
+function drawAurora(t, beaconBoost = 0) {
   const glyphs = [46, 58, 126, 45, 43];
   const rStart = Math.max(3, Math.round(STAR_ROW - 6));
   const rEnd   = Math.max(rStart + 12, HORIZON_ROW - 5);
   const spanR  = Math.max(1, rEnd - rStart);
+  const goldC  = themeRGB.gold;
+  const noseC  = themeRGB.nose;
   for (let r = rStart; r < rEnd; r++) {
     const ry = (r - rStart) / spanR;
     const vEnv = Math.sin(ry * Math.PI);
@@ -1185,16 +1240,24 @@ function drawAurora(t) {
       const d2 = Math.exp(-(((ry - y2) * 5.5) ** 2));
 
       const curtain = 0.62 + 0.38 * Math.sin(c * 0.14 + t * 0.55 + r * 0.12);
-      const val = (d1 * 0.78 + d2 * 0.48) * vEnv * curtain;
+      const val = (d1 * 0.78 + d2 * 0.48) * vEnv * curtain * (1 + beaconBoost * 0.38);
       if (val < 0.25) continue;
 
       const idx = Math.min(glyphs.length - 1, Math.floor((val - 0.25) * 5.5));
-      const lum = Math.min(0.32, (val - 0.21) * 0.42);
+      const lum = Math.min(0.42, (val - 0.21) * (0.42 + beaconBoost * 0.16));
       const mix = d2 / Math.max(0.001, d1 + d2);
+      // Nell'Animazione 2 (Faro di Rudolph & Stella) l'aurora sfuma con caldi riflessi oro-rubino natalizi!
+      const warm = beaconBoost * (0.35 + 0.35 * Math.sin(x * 7.5 - t * 0.7));
+      const baseR = 0.10 * (1 - mix) + 0.28 * mix;
+      const baseG = 0.76 * (1 - mix) + 0.36 * mix;
+      const baseB = 0.60 * (1 - mix) + 0.88 * mix;
+      const festR = goldC[0] * 0.65 + noseC[0] * 0.35;
+      const festG = goldC[1] * 0.65 + noseC[1] * 0.20;
+      const festB = goldC[2] * 0.45 + 0.35;
       setCell(i, glyphs[idx],
-        (0.10 * (1 - mix) + 0.28 * mix) * lum,
-        (0.76 * (1 - mix) + 0.36 * mix) * lum,
-        (0.60 * (1 - mix) + 0.88 * mix) * lum);
+        (baseR * (1 - warm) + festR * warm) * lum,
+        (baseG * (1 - warm) + festG * warm) * lum,
+        (baseB * (1 - warm) + festB * warm) * lum);
     }
   }
 }
@@ -1338,301 +1401,118 @@ function smoother(x) {
   return s * s * s * (s * (s * 6 - 15) + 10);
 }
 
-// ---- Loop alternato delle animazioni di Babbo Natale e Rudolph (transizioni C² ultra-smooth!) ----
-// Dopo l'assestamento al centro (T_SETTLE = 5.8s), il loop alterna fluidamente 2 atti ogni 15.2s:
-//   ATTO 1 (0.0 .. 7.6s): Babbo Natale SI ALZA IN PIEDI sulla slitta e LANCIA 4 regali 3D alternativamente
-//                         A DESTRA E A SINISTRA (+1, -1, +1, -1), poi si risiede tranquillo (nessun saluto alla fine!);
-//                         nel frattempo Rudolph fa 3 SALTELLI CONSECUTIVI ARTICOLATI PER DUE VOLTE (2 serie x 3 saltelli!)
-//                         rimbalzando su cuscini natalizi d'aria sotto gli zoccoli che fanno sbandare dolcemente la slitta!
-//   ATTO 2 (8.3 .. 14.1s): SALUTO "OH! OH! OH!": seduto sulla slitta, Babbo e Rudolph si girano dolcemente verso chi guarda;
-//                          Babbo ride e saluta mentre le 3 scritte 3D "OH!" compaiono una dopo l'altra e rimangono indietro!
-const LOOP_START  = 6.40;
-const LOOP_PERIOD = 15.2;
-const THROW_END   = 7.60;
-const GREET_START = 8.30;
-const GREET_END   = 14.10;
-const THROW_TIMES = [1.05, 2.40, 3.85, 5.20]; // 4 lanci alternati Destra, Sinistra, Destra, Sinistra
-const THROW_DIRS  = [1, -1, 1, -1];           // +1 = destra, -1 = sinistra
-const HOP_SERIES  = [0.68, 4.08];             // DUE volte la serie di 3 saltelli in successione!
-const HOP_COUNT   = 3;                        // 3 saltelli consecutivi per serie
-const HOP_STEP    = 0.78;                     // ritmo elastico continuo boing -> boing -> boing!
-const HOP_IMPULSES = [
-  HOP_SERIES[0] + 0.04 * HOP_STEP, HOP_SERIES[0] + 1.04 * HOP_STEP, HOP_SERIES[0] + 2.04 * HOP_STEP,
-  HOP_SERIES[1] + 0.04 * HOP_STEP, HOP_SERIES[1] + 1.04 * HOP_STEP, HOP_SERIES[1] + 2.04 * HOP_STEP
-];
-const RIPPLE_LIFE = 1.28;                     // durata degli anelli natalizi sull'aria sotto gli zoccoli!
-const GIFT_LIFE   = 2.05;
-const OH_SPAWNS   = [0.55, 1.55, 2.55];       // 3 "OH!" uno dopo l'altro nell'Atto 2
-const OH_LIFE     = 3.15;
-const SLEIGH_SWAY_PIVOT = [-0.34, 0.28, 0.0];
-const THROW_PALETTES = [
+// ---- Due nuove animazioni cinematografiche 3D (stessa magia poetica e volumetrica di index.html!) ----
+// Dopo l'ingresso in volo (0..5.8s) che accende "Buon Natale", il loop alterna fluidamente 2 spettacoli ogni 18.0s:
+//   ANIMAZIONE 1 (0.0 .. 9.0s) — "VORTICE DI STELLE & CASCATA DI REGALI LUMINOSI":
+//     Volo celeste maestoso in virata 3D panoramica con Rudolph al galoppo aereo lento e articolato;
+//     una doppia elica dorata 3D di polvere di stelle e brina (come il festone luminoso di index.html!)
+//     avvolge la slitta e Rudolph in vera profondita' 3D (davanti/dietro), mentre dal sacco fluttuano
+//     5 pacchetti luminosi 3D sospesi a paracadute di stelle che scendono dolcemente sul villaggio alpino!
+//   ANIMAZIONE 2 (9.0 .. 18.0s) — "IL FARO DI RUDOLPH, LA CORONA DI NEVE 3D & LA STELLA DI NATALE":
+//     Planata eroica in 3/4: Rudolph si impenna con grazia araldica (ginocchia anteriori piegate alte in posa scultorea)
+//     irradiando dal naso rosso un fascio volumetrico 3D di luce calda nel cielo notturno; Babbo Natale
+//     solleva la Stella di Natale 3D sfaccettata che illumina di riflessi d'oro il suo volto e la slitta,
+//     mentre una corona orbitale 3D inclinata di cristalli di neve e lucine natalizie ruota attorno a entrambi!
+const LOOP_START  = 6.00;
+const LOOP_PERIOD = 18.0;
+const STARFALL_SPAWNS = [0.75, 2.05, 3.35, 4.65, 5.95]; // 5 regali luminosi a paracadute di stelle nell'Animazione 1
+const STARFALL_LIFE   = 3.45;
+const STARFALL_TARGETS_X = [-0.98, 0.88, -0.82, 0.96, -0.74]; // tutti nel cielo aperto a sinistra e a destra del villaggio!
+const GIFT_PALETTES = [
   [RED,   GOLD],
   [GREEN, GOLD],
   [BLUE,  SILVER],
-  [PLUM,  CREAM]
+  [PLUM,  CREAM],
+  [GOLD,  RED]
 ];
-let manualGreetStart = -999;
-
-// Font ASCII 3D nitido e leggibilissimo per "OH!" (versione larga desktop + compatta mobile con occhiello aperto)
-const OH_GLYPH_WIDE = [
-  " ###   #   #  # ",
-  "#   #  #   #  # ",
-  "#   #  #####  # ",
-  "#   #  #   #    ",
-  " ###   #   #  # "
-];
-const OH_GLYPH_COMPACT = [
-  " ##   #  # #",
-  "#  #  #  # #",
-  "#  #  #### #",
-  "#  #  #  #  ",
-  " ##   #  # #"
-];
+let manualBeaconStart = -999;
 
 function computeSceneActs(curT) {
-  let throwAge = -1;
-  let greetAge = -1; // Atto 2 ("OH! OH! OH!") o saluto manuale
-  let cycleIdx = 0;
+  let anim1Blend = 0; // 0..1: Vortice di Stelle & Cascata di Regali Luminosi
+  let anim2Blend = 0; // 0..1: Faro di Rudolph, Corona di Neve 3D & Stella di Babbo Natale
   let relCyc = -1;
+  let cycleIdx = 0;
 
-  if (manualGreetStart >= 0 && curT >= manualGreetStart && curT < manualGreetStart + 5.6) {
-    greetAge = curT - manualGreetStart;
+  if (manualBeaconStart >= 0 && curT >= manualBeaconStart && curT < manualBeaconStart + 6.5) {
+    const a = curT - manualBeaconStart;
+    anim2Blend = smoother(a / 1.1) * smoother((6.5 - a) / 1.4);
   } else if (curT >= LOOP_START) {
     const rel = curT - LOOP_START;
     cycleIdx = Math.floor(rel / LOOP_PERIOD);
     relCyc = rel % LOOP_PERIOD;
-    if (relCyc < THROW_END) {
-      throwAge = relCyc;
-    } else if (relCyc >= GREET_START && relCyc < GREET_END) {
-      greetAge = relCyc - GREET_START;
-    }
+    // Transizione C² ultra-morbida con cross-fade continuo tra Animazione 1 (0..9s) e Animazione 2 (9..18s)!
+    anim1Blend = smoother(relCyc / 1.45) * smoother((9.55 - relCyc) / 1.75);
+    anim2Blend = smoother((relCyc - 8.35) / 1.75) * smoother((LOOP_PERIOD - relCyc) / 1.65);
   }
 
-  // ---- ATTO 1: Babbo si alza e lancia regali dx/sx; Rudolph fa 2 serie da 3 saltelli consecutivi sull'aria! ----
-  let act1Blend = 0;      // 0..1 peso C² continuo per ingresso/uscita dall'Atto 1 (ZERO scatti!)
-  let standAmt = 0;
-  let throwArmAng = 0;
-  let throwArmMix = 0;    // peso C² continuo del braccio che lancia vs braccio a riposo!
-  let holdingGiftIdx = -1;
-  let throwHeadAim = 0;
-  let throwBodyTwist = 0;
-  const throwActive = throwAge >= 0;
-
-  if (throwActive) {
-    act1Blend = smoother(throwAge / 0.85) * smoother((THROW_END - throwAge) / 0.90);
-    // Babbo si alza morbido in 0.75s, lancia tutti e 4 i regali, poi si risiede fluido senza salutare!
-    standAmt = smoother(throwAge / 0.75) * smoother((6.95 - throwAge) / 1.05);
-
-    // Gesto ultra-fluido del braccio destro per prendere dal sacco e lanciare alternativamente a DESTRA (+1) e a SINISTRA (-1)!
-    for (let k = 0; k < THROW_TIMES.length; k++) {
-      const d = throwAge - THROW_TIMES[k];
-      const dir = THROW_DIRS[k];
-      if (d >= -0.58 && d < 0.62) {
-        const winMix = smoother((d + 0.58) / 0.24) * smoother((0.62 - d) / 0.26);
-        throwArmMix = winMix;
-        if (dir > 0) {
-          // LANCIO A DESTRA: pesca dal sacco dietro (+1.48) -> frustata fluida avanti-destra (-0.76)
-          if (d < -0.15) {
-            const e = smoother((d + 0.58) / 0.43);
-            throwArmAng = 1.48 * e;
-            throwHeadAim = -0.44 * e;
-            throwBodyTwist = -0.22 * e;
-            if (d >= -0.35) holdingGiftIdx = (cycleIdx * 4 + k) % THROW_PALETTES.length;
-          } else if (d < 0.15) {
-            const e = smoother((d + 0.15) / 0.30);
-            throwArmAng = 1.48 * (1 - e) - 0.76 * e;
-            throwHeadAim = -0.44 * (1 - e) + 0.22 * e;
-            throwBodyTwist = -0.22 * (1 - e) + 0.24 * e;
-            if (d < 0.0) holdingGiftIdx = (cycleIdx * 4 + k) % THROW_PALETTES.length;
-          } else {
-            const e = smoother((d - 0.15) / 0.47);
-            throwArmAng = -0.76 * (1 - e);
-            throwHeadAim = 0.22 * (1 - e);
-            throwBodyTwist = 0.24 * (1 - e);
-          }
-        } else {
-          // LANCIO A SINISTRA: pesca dal sacco (+1.50) -> carica in avanti (-0.26) -> lancio alto ad arco verso SINISTRA (+1.22)!
-          if (d < -0.24) {
-            const e = smoother((d + 0.58) / 0.34);
-            throwArmAng = 1.50 * e;
-            throwHeadAim = -0.40 * e;
-            throwBodyTwist = -0.18 * e;
-            if (d >= -0.36) holdingGiftIdx = (cycleIdx * 4 + k) % THROW_PALETTES.length;
-          } else if (d < -0.06) {
-            const e = smoother((d + 0.24) / 0.18);
-            throwArmAng = 1.50 * (1 - e) - 0.26 * e;
-            throwHeadAim = -0.40 * (1 - e) + 0.12 * e;
-            throwBodyTwist = -0.18 * (1 - e) + 0.14 * e;
-            holdingGiftIdx = (cycleIdx * 4 + k) % THROW_PALETTES.length;
-          } else if (d < 0.20) {
-            const e = smoother((d + 0.06) / 0.26);
-            throwArmAng = -0.26 * (1 - e) + 1.22 * e;
-            throwHeadAim = 0.12 * (1 - e) - 0.70 * e;
-            throwBodyTwist = 0.14 * (1 - e) - 0.32 * e;
-            if (d < 0.0) holdingGiftIdx = (cycleIdx * 4 + k) % THROW_PALETTES.length;
-          } else {
-            const e = smoother((d - 0.20) / 0.42);
-            throwArmAng = 1.22 * (1 - e);
-            throwHeadAim = -0.70 * (1 - e);
-            throwBodyTwist = -0.32 * (1 - e);
-          }
-        }
-        break;
-      }
-    }
-  }
-
-  // ---- ATTO 2: SALUTO "OH! OH! OH!" (seduto, transizione C² ultra-morbida + 3 scritte 3D in scia) ----
-  let greetTurn = 0, laughBob = 0;
-  if (greetAge >= 0) {
-    const holdEnd = 3.75, backEnd = 4.90;
-    if (greetAge < 0.95) {
-      greetTurn = smoother(greetAge / 0.95);
-    } else if (greetAge <= holdEnd) {
-      greetTurn = 1.0;
-    } else if (greetAge < backEnd) {
-      greetTurn = smoother((backEnd - greetAge) / (backEnd - holdEnd));
-    }
-    for (const beatT of OH_SPAWNS) {
-      const d = greetAge - beatT;
-      if (d >= 0 && d < 0.62) {
-        const s = Math.sin((d / 0.62) * Math.PI);
-        laughBob = Math.max(laughBob, s * s);
-      }
-    }
-  }
-
-  return {
-    greetActive: greetAge >= 0 && greetAge < 4.90,
-    greetAge,
-    greetTurn,
-    laughBob,
-    throwActive,
-    throwAge,
-    act1Blend,
-    relCyc,
-    standAmt,
-    throwArmAng,
-    throwArmMix,
-    holdingGiftIdx,
-    throwHeadAim,
-    throwBodyTwist,
-    cycleIdx
-  };
+  return { anim1Blend, anim2Blend, relCyc, cycleIdx };
 }
 
-// Renderizza le scritte 3D "OH!" (stesso stile dorato-smussato + estrusione 3D di "Buon Natale"!)
-// che compaiono una dopo l'altra e "rimangono indietro" nel cielo a sinistra per effetto del movimento!
-function drawTrailingOhWords(headPr, acts, curT) {
-  if (acts.greetAge < 0) return;
-  const isWide = COLS >= 132;
-  const bitmap = isWide ? OH_GLYPH_WIDE : OH_GLYPH_COMPACT;
-  const gw = bitmap[0].length;
-  const gh = bitmap.length;
-
-  // Distanze calibrate per non sovrapporre MAI i 3 "OH!" fra loro, ne' sul cappello di Babbo, ne' sulla luna/scritta!
-  const driftSpeedC = isWide ? 22.0 : 15.8;
-  const driftSpeedR = isWide ? -0.9 : -3.4;
-  const minR = Math.max(STAR_ROW + (isWide ? 1 : 6), isWide ? 20 : 41);
-  const maxR = Math.max(minR + 2, Math.min(ROWS - gh - 4, headPr.r - (isWide ? 5 : 13)));
-  const originC = isWide ? (headPr.c - gw - 6) : (headPr.c + 16);
-  const originR = Math.max(minR + 2, Math.min(maxR, headPr.r - (isWide ? 8 : 16)));
-
+// ---- ANIMAZIONE 1 (A): Doppia Spirale Dorata 3D luminosa che avvolge Rudolph e la Slitta (come il festone di index.html!) ----
+function drawMagicFlightSpirals(anim1, curT, projectLocal) {
+  if (anim1 <= 0.02) return;
   const goldC = themeRGB.gold;
+  const iceC  = [0.80, 0.96, 1.00];
+  const snowC = [0.99, 0.99, 1.00];
+  const noseC = themeRGB.nose;
+  const holly = [0.24, 0.94, 0.52];
 
-  for (let idx = 0; idx < OH_SPAWNS.length; idx++) {
-    const wAge = acts.greetAge - OH_SPAWNS[idx];
-    if (wAge < 0 || wAge > OH_LIFE) continue;
+  // Due nastri elicoidali 3D densi e luminosi che si intrecciano dal naso di Rudolph attorno alla slitta fino alla scia di cometa!
+  const steps = 250;
+  for (let strand = 0; strand < 2; strand++) {
+    const phaseOff = strand * Math.PI;
+    for (let k = 0; k <= steps; k++) {
+      const u = k / steps; // 0 = davanti a Rudolph (+0.78), 1 = scia cometa dietro la slitta (-1.52)
+      const lx = 0.78 - u * 2.30;
+      const env = Math.sin(Math.min(1, u * 1.12) * Math.PI) * 0.80 + 0.20 * (1 - u);
+      const radY = 0.15 + 0.25 * env;
+      const radZ = 0.18 + 0.28 * env;
+      const ang = u * TAU * 2.75 - curT * 2.25 + phaseOff;
+      const ly = 0.44 + Math.sin(ang) * radY + Math.sin(u * 4.5 - curT * 1.4) * 0.028;
+      const lz = Math.cos(ang) * radZ;
 
-    const fadeIn  = Math.min(1, wAge / 0.24);
-    const fadeOut = wAge > OH_LIFE - 0.85 ? Math.max(0, (OH_LIFE - wAge) / 0.85) : 1;
-    const vis = fadeIn * fadeOut;
-    if (vis <= 0.04) continue;
+      const pr = projectLocal(lx, ly, lz);
+      if (pr.c < 1 || pr.c >= COLS - 1 || pr.r < 1 || pr.r >= ROWS - 1) continue;
+      const ci = pr.r * COLS + pr.c;
+      if (pr.z + 0.010 <= zbuf[ci]) continue; // Vera profondita' 3D: passa DAVANTI e DIETRO slitta e Rudolph!
 
-    const c0 = Math.round(originC - wAge * driftSpeedC);
-    const arcY = Math.sin(wAge * 2.2 + idx * 1.4) * 0.7;
-    const r0 = Math.max(minR, Math.min(maxR, Math.round(originR + wAge * driftSpeedR + arcY)));
+      const fadeEnds = smoother(u / 0.07) * smoother((1 - u) / 0.20);
+      const shimmer = 0.72 + 0.34 * Math.sin(curT * 8.0 - u * 28 + strand * 3.1);
+      const depthLit = 0.72 + 0.36 * Math.max(0, Math.cos(ang));
+      const lum = Math.min(1.18, anim1 * fadeEnds * shimmer * depthLit * 1.16);
+      if (lum < 0.15) continue;
 
-    const popFlash = Math.max(0, 1 - wAge / 0.36);
+      const isSpark = (k % 11 === 0);
+      const isBulb  = (k % 17 === 5);
+      let col;
+      if (isBulb) col = (k % 34 === 5) ? noseC : holly;
+      else if (isSpark) col = snowC;
+      else col = strand === 0 ? goldC : iceC;
 
-    // 1. Estrusione 3D diagonale posteriore (+1, +1) in rame/rosso caldo
-    for (let ry = 0; ry < gh; ry++) {
-      const rowStr = bitmap[ry];
-      for (let rx = 0; rx < gw; rx++) {
-        if (rowStr[rx] !== "#") continue;
-        if (!isWide && rx <= 2 && ry <= 2 && ry + 1 >= 1 && ry + 1 <= 3 && rx + 1 >= 1 && rx + 1 <= 2) continue;
-        const sc = c0 + rx + 1, sr = r0 + ry + 1;
-        if (sc < 1 || sc >= COLS - 1 || sr < minR - 1 || sr >= ROWS - 2) continue;
-        if (ry + 1 < gh && rx + 1 < gw && bitmap[ry + 1][rx + 1] === "#") continue;
-        const lum = (0.68 + popFlash * 0.25) * vis;
-        const code = vis > 0.45 ? 61 : 58;
-        setCell(sr * COLS + sc, code,
-          Math.min(1, 0.92 * lum),
-          Math.min(1, 0.34 * lum),
-          Math.min(1, 0.16 * lum));
-      }
-    }
+      const code = isSpark ? 64 : isBulb ? 79 : lum > 0.90 ? 42 : lum > 0.62 ? 61 : lum > 0.38 ? 43 : 126; // @ O * = + ~
+      setCell(ci, code, Math.min(1, col[0] * lum), Math.min(1, col[1] * lum), Math.min(1, col[2] * lum));
 
-    // 2. Faccia frontale 3D smussata in oro-champagne brillantissimo
-    for (let ry = 0; ry < gh; ry++) {
-      const rowStr = bitmap[ry];
-      for (let rx = 0; rx < gw; rx++) {
-        if (rowStr[rx] !== "#") continue;
-        const sc = c0 + rx, sr = r0 + ry;
-        if (sc < 1 || sc >= COLS - 1 || sr < minR - 1 || sr >= ROWS - 2) continue;
-        const ci = sr * COLS + sc;
-        const topEdge = (ry === 0 || bitmap[ry - 1][rx] !== "#");
-        const leftEdge = (rx === 0 || rowStr[rx - 1] !== "#");
-        const sheen = Math.max(0, Math.sin(curT * 3.0 - rx * 0.55 + idx * 2.0)) ** 4 * 0.30;
-        const bevel = (topEdge ? 0.28 : 0) + (leftEdge ? 0.18 : 0) + sheen + popFlash * 0.50;
-
-        let code;
-        if (vis < 0.35) {
-          if (((rx * 7 + ry * 13 + idx * 5) & 3) === 0) code = 42;
-          else if (((rx + ry) & 1) === 0) code = 46;
-          else continue;
-        } else if (popFlash > 0.35 || bevel > 0.42) {
-          code = 64;
-        } else if (bevel > 0.16) {
-          code = 35;
-        } else {
-          code = 37;
+      // Piccolo spessore luminoso del nastro dorato sulla parte frontale per effetto festone prezioso!
+      if (Math.cos(ang) > 0.10 && (k % 3 === 0) && pr.r + 1 < ROWS - 1) {
+        const si = (pr.r + 1) * COLS + pr.c;
+        if (pr.z + 0.004 > zbuf[si]) {
+          const sLum = lum * 0.62;
+          setCell(si, (k % 6 === 0) ? 43 : 46, Math.min(1, col[0] * sLum), Math.min(1, col[1] * sLum), Math.min(1, col[2] * sLum));
         }
-
-        const wh = Math.min(0.86, 0.24 + bevel * 0.65);
-        const lum = Math.min(1, (0.88 + 0.16 * bevel) * vis);
-        setCell(ci, code,
-          Math.min(1, (goldC[0] * (1 - wh) + wh) * lum + popFlash * 0.15 * vis),
-          Math.min(1, (goldC[1] * (1 - wh) + 0.97 * wh) * lum + popFlash * 0.18 * vis),
-          Math.min(1, (goldC[2] * (1 - wh) + 0.88 * wh) * lum + popFlash * 0.35 * vis));
-      }
-    }
-
-    // 3. Piccole scintille di scia che si staccano dietro ogni "OH!"
-    for (let s = 0; s < 4; s++) {
-      const spC = c0 - 2 - s * 2 + Math.round(Math.sin(curT * 4 + s * 2 + idx));
-      const spR = r0 + ((s * 3 + idx) % gh);
-      if (spC < 1 || spC >= COLS - 1 || spR < minR || spR >= ROWS - 2) continue;
-      const si = spR * COLS + spC;
-      if (chars[si]) continue;
-      const tw = (0.35 + 0.65 * Math.sin(curT * 8.5 + s * 2.4 + idx)) * vis;
-      if (tw > 0.48) {
-        setCell(si, tw > 0.78 ? 43 : 46,
-          Math.min(1, goldC[0] * tw), Math.min(1, goldC[1] * tw), Math.min(1, (goldC[2] * 0.7 + 0.3) * tw));
       }
     }
   }
 }
 
-// Renderizza i pacchi regalo 3D rotanti lanciati da Babbo Natale in piedi alternativamente A DESTRA E A SINISTRA!
-function drawThrownGifts(Q, acts, curT, projectLocal, xformSleigh, ca, sa, cp, sp, armCw, armSw, standLift) {
+// ---- ANIMAZIONE 1 (B): Cascata Poetica di Pacchetti Luminosi 3D sospesi a Paracadute di Stelle verso il Villaggio! ----
+function drawStarfallGifts(Q, acts, curT, projectLocal, ca, sa, cp, sp) {
   if (acts.relCyc < 0 || !Q.giftCube) return;
   const cube = Q.giftCube;
   const goldC = themeRGB.gold;
-  const rightSpan = COLS >= 132 ? 1.0 : 0.78;
-  const leftSpan  = COLS >= 132 ? 1.0 : 0.50;
+  const iceC  = [0.80, 0.95, 1.00];
+  const xSpan = COLS >= 132 ? 1.0 : 0.66;
 
-  const renderCube3D = (cx, cy, cz, rxA, ryA, bodyCol, ribCol, scale, vis) => {
+  const renderMiniGift3D = (cx, cy, cz, rxA, ryA, bodyCol, ribCol, scale, vis) => {
     const cxA = Math.cos(rxA), sxA = Math.sin(rxA);
     const cyA = Math.cos(ryA), syA = Math.sin(ryA);
     for (let i = 0; i < cube.length; i++) {
@@ -1647,7 +1527,7 @@ function drawThrownGifts(Q, acts, curT, projectLocal, xformSleigh, ca, sa, cp, s
       const pr = projectLocal(cx + px2, cy + py1, cz + pz2);
       if (pr.c < 1 || pr.c >= COLS - 1 || pr.r < 1 || pr.r >= ROWS - 1) continue;
       const ci = pr.r * COLS + pr.c;
-      const zt = pr.z + 0.036;
+      const zt = pr.z + 0.032;
       if (zt <= zbuf[ci]) continue;
       zbuf[ci] = zt;
 
@@ -1655,227 +1535,239 @@ function drawThrownGifts(Q, acts, curT, projectLocal, xformSleigh, ca, sa, cp, s
       const nxr = pnx * ca - nz2 * sa, nzr = pnx * sa + nz2 * ca;
       const nyc = pny * CT + nzr * ST, nzc = -pny * ST + nzr * CT;
       const dot = Math.max(0, nxr * LIGHT[0] + nyc * LIGHT[1] + nzc * LIGHT[2]);
-      const rim = Math.max(0, nxr * RIM[0] + nyc * RIM[1] + nzc * RIM[2]) ** 2 * 0.35;
-      const shade = Math.min(1.12, 0.38 + 0.72 * dot + rim * 0.7);
+      const rim = Math.max(0, nxr * RIM[0] + nyc * RIM[1] + nzc * RIM[2]) ** 2 * 0.38;
+      const shade = Math.min(1.16, 0.42 + 0.72 * dot + rim * 0.75);
       const isRib = p[6] === 1;
       const col = isRib ? ribCol : bodyCol;
-      const code = isRib ? (shade > 0.60 ? 64 : 35) : (shade > 0.75 ? 35 : shade > 0.50 ? 37 : 61);
-      const lum = Math.min(1, (0.50 + 0.60 * shade) * vis);
+      const code = isRib ? (shade > 0.58 ? 64 : 35) : (shade > 0.74 ? 35 : shade > 0.48 ? 37 : 61);
+      const lum = Math.min(1, (0.55 + 0.58 * shade) * vis);
       setCell(ci, code, Math.min(1, col[0] * lum), Math.min(1, col[1] * lum), Math.min(1, col[2] * lum));
     }
   };
 
-  // 1. Se Babbo sta caricando il braccio in piedi, mostra il pacco regalo stretto nella sua manina (segue la sbandata slitta!)
-  if (acts.throwActive && acts.holdingGiftIdx >= 0) {
-    const [bCol, rCol] = THROW_PALETTES[acts.holdingGiftIdx];
-    const hx0 = -0.170 - SANTA_SHOULDER[0], hy0 = 0.718 - SANTA_SHOULDER[1];
-    const [hx, hy, hz] = xformSleigh(
-      SANTA_SHOULDER[0] + hx0 * armCw - hy0 * armSw,
-      SANTA_SHOULDER[1] + hx0 * armSw + hy0 * armCw + standLift + 0.02,
-      0.155
-    );
-    renderCube3D(hx, hy, hz, 0.25, 0.45, bCol, rCol, 0.88, 1.0);
-  }
+  for (let k = 0; k < STARFALL_SPAWNS.length; k++) {
+    const gAge = acts.relCyc - STARFALL_SPAWNS[k];
+    if (gAge < 0 || gAge > STARFALL_LIFE) continue;
+    const u = gAge / STARFALL_LIFE;
+    const [bCol, rCol] = GIFT_PALETTES[(acts.cycleIdx * 5 + k) % GIFT_PALETTES.length];
+    const targetX = STARFALL_TARGETS_X[k] * xSpan;
 
-  // 2. Pacchi regalo 3D gia' lanciati in arco parabolico alternativamente A DESTRA (+1) e A SINISTRA (-1)!
-  const launchLift = 0.115; // altezza costante del rilascio in piedi (anche se Babbo poi inizia a salutare!)
-  for (let k = 0; k < THROW_TIMES.length; k++) {
-    const gAge = acts.relCyc - THROW_TIMES[k];
-    if (gAge < 0 || gAge > GIFT_LIFE) continue;
-    const u = gAge / GIFT_LIFE;
-    const dir = THROW_DIRS[k];
-    const pal = THROW_PALETTES[(acts.cycleIdx * 4 + k) % THROW_PALETTES.length];
-    const [bCol, rCol] = pal;
+    // Parte in spirale luminosa sopra il sacco, resta sempre ben sotto "Buon Natale" e plana dolcemente sul villaggio!
+    const isRight = targetX > 0;
+    const startX = isRight ? -0.10 : -0.58;
+    const startY = isRight ? 0.56 : 0.52;
+    const rise = Math.sin(Math.min(1, u * 1.42) * Math.PI) * 0.25;
+    const drift = smoother(u);
+    const sway = Math.sin(u * TAU * 1.5 + k * 1.7) * 0.055 * Math.sin(u * Math.PI);
+    const gx = startX * (1 - drift) + targetX * drift + sway;
+    const gy = startY + rise - (u * u) * 0.78;
+    const gz = 0.14 + Math.sin(u * Math.PI) * 0.30;
 
-    let startX, startY, startZ, vx, backDrag, vy0, grav, vz;
-    if (dir > 0) {
-      // Lancio A DESTRA: parte davanti-destra a Babbo e vola in arco luminoso verso il villaggio di destra!
-      startX = -0.10; startY = 0.74 + launchLift; startZ = 0.18;
-      vx = (k === 0 ? 0.74 : 0.84) * rightSpan;
-      backDrag = 0.10 * rightSpan;
-      vy0 = 0.36;
-      grav = 1.28 + launchLift;
-      vz = 0.44;
-    } else {
-      // Lancio A SINISTRA: parte alto sopra il cappello di Babbo e vola ampio nel cielo stellato a sinistra verso il villaggio!
-      startX = -0.38; startY = 0.79 + launchLift; startZ = 0.18;
-      vx = (k === 1 ? -0.76 : -0.88) * leftSpan;
-      backDrag = 0.04 * leftSpan;
-      vy0 = 0.40;
-      grav = 1.32 + launchLift;
-      vz = 0.32;
-    }
-
-    const gx = startX + vx * u - backDrag * u * u;
-    const gy = startY + vy0 * u - grav * u * u;
-    const gz = startZ + vz * u;
-
-    for (let s = 1; s <= 10; s++) {
-      const su = u - s * 0.026;
+    // Filo sinuoso di polvere di stelle dorate dietro al pacchetto fluttuante (non bloccato dall'aurora!)
+    for (let s = 1; s <= 12; s++) {
+      const su = u - s * 0.022;
       if (su < 0) break;
-      const sx = startX + vx * su - backDrag * su * su;
-      const sy = startY + vy0 * su - grav * su * su;
-      const sz = startZ + vz * su;
+      const sRise = Math.sin(Math.min(1, su * 1.42) * Math.PI) * 0.25;
+      const sDrift = smoother(su);
+      const sSway = Math.sin(su * TAU * 1.5 + k * 1.7) * 0.055 * Math.sin(su * Math.PI);
+      const sx = startX * (1 - sDrift) + targetX * sDrift + sSway;
+      const sy = startY + sRise - (su * su) * 0.78;
+      const sz = 0.14 + Math.sin(su * Math.PI) * 0.30;
       const spr = projectLocal(sx, sy, sz);
       if (spr.c < 1 || spr.c >= COLS - 1 || spr.r < 1 || spr.r >= ROWS - 1) continue;
       const si = spr.r * COLS + spr.c;
-      if (chars[si] || spr.z <= zbuf[si]) continue;
-      const f = (1 - s / 11) * (u > 0.85 ? (1 - u) / 0.15 : 1) * 0.88;
+      if (spr.z + 0.01 <= zbuf[si]) continue;
+      const f = (1 - s / 13) * (u > 0.84 ? (1 - u) / 0.16 : 1) * 0.95;
       if (f > 0.14) {
-        setCell(si, s < 4 ? 42 : s < 7 ? 43 : 46,
-          Math.min(1, goldC[0] * f), Math.min(1, goldC[1] * f), Math.min(1, (goldC[2] * 0.75 + 0.25) * f));
+        const col = (s % 3 === 0) ? iceC : goldC;
+        setCell(si, s < 4 ? 42 : s < 8 ? 43 : 46, Math.min(1, col[0] * f), Math.min(1, col[1] * f), Math.min(1, col[2] * f));
       }
     }
 
-    if (u < 0.86) {
-      const vis = u < 0.08 ? u / 0.08 : 1.0;
-      const sc = 0.94 + 0.14 * Math.sin(u * Math.PI);
-      renderCube3D(gx, gy, gz, gAge * 4.4 * dir + k * 1.9, gAge * 3.6 + k * 1.1, bCol, rCol, sc, vis);
-    } else {
-      const puff = (u - 0.86) / 0.14;
-      const pr = projectLocal(gx, gy, gz);
-      const rad = 1.5 + puff * 5.0;
-      const fade = 1 - puff;
-      for (let j = 0; j < 10; j++) {
-        const ang = (TAU * j) / 10 + k;
-        const c = Math.round(pr.c + Math.cos(ang) * rad * 1.3);
-        const r = Math.round(pr.r + Math.sin(ang) * rad * 0.7);
-        if (c < 1 || c >= COLS - 1 || r < 1 || r >= ROWS - 1) continue;
-        setCell(r * COLS + c, fade > 0.5 ? 42 : 46,
-          Math.min(1, goldC[0] * fade), Math.min(1, goldC[1] * fade), Math.min(1, (goldC[2] * 0.6 + 0.4) * fade));
-      }
-    }
-  }
-}
-
-// Effetto natalizio magico sotto le zampe di Rudolph che fa vedere chiaramente il rimbalzo sull'ARIA!
-// Combina:
-//  1) Cuscino d'aria luminoso di brina e oro direttamente sotto gli zoccoli anteriori/posteriori allo stacco;
-//  2) Anelli 3D ovali ben visibili (con spessore verticale in prospettiva!) di onda d'aria bianco-ghiaccio + fascia natalizia
-//     oro/rosso/verde/neve che si espandono e scorrono indietro nell'aria ad ogni saltello consecutivo;
-//  3) Fiocchi di neve e stelline natalizie (* + x o) + scie di spinta sotto gli zoccoli!
-function drawRudolphAirJumpFX(acts, curT, padGlow, projectLocal) {
-  if (acts.relCyc < 0) return;
-  const goldC  = themeRGB.gold;
-  const iceC   = [0.80, 0.96, 1.00];
-  const snowC  = [0.98, 0.99, 1.00];
-  const hollyG = [0.22, 0.94, 0.48];
-  const rubyR  = [1.00, 0.28, 0.36];
-  const festiveCols = [goldC, snowC, rubyR, hollyG, iceC];
-
-  // 1. Cuscino d'aria magico bianco-ghiaccio & oro che si accende sotto gli zoccoli anteriori e posteriori al rimbalzo!
-  if (padGlow > 0.06) {
-    for (const [hx, rxP] of [[0.455, 0.105], [0.215, 0.105]]) {
-      for (let k = 0; k < 20; k++) {
-        const ang = (TAU * k) / 20 + curT * 2.8;
-        const lx = hx + Math.cos(ang) * rxP;
-        const lz = Math.sin(ang) * 0.075;
-        const ly = 0.132 + Math.sin(ang) * 0.018;
-        const pr = projectLocal(lx, ly, lz);
-        if (pr.c < 1 || pr.c >= COLS - 1 || pr.r < 1 || pr.r >= ROWS - 1) continue;
-        const ci = pr.r * COLS + pr.c;
-        if (pr.z + 0.01 <= zbuf[ci]) continue;
-        const col = (k % 3 === 0) ? goldC : iceC;
-        const lum = Math.min(1.15, padGlow * (0.78 + 0.30 * Math.sin(curT * 14 + k * 2.0)));
-        const code = (k % 4 === 0) ? 42 : (k % 2 === 0) ? 61 : 126; // * = ~
-        setCell(ci, code, Math.min(1, col[0] * lum), Math.min(1, col[1] * lum), Math.min(1, col[2] * lum));
-      }
-    }
-  }
-
-  // 2. Anelli 3D natalizi d'aria espansivi + scia di fiocchi/stelle che restano sospesi dietro gli zoccoli!
-  for (let h = 0; h < HOP_IMPULSES.length; h++) {
-    const age = acts.relCyc - HOP_IMPULSES[h];
-    if (age < 0 || age > RIPPLE_LIFE) continue;
-    const u = age / RIPPLE_LIFE;
-    const fade = smoother(Math.min(1, age / 0.08)) * ((1 - u) ** 0.92);
-    if (fade < 0.07) continue;
-
-    // L'onda d'aria nasce proprio sotto gli zoccoli (cy = 0.136) e scivola dolcemente indietro per il volo in avanti!
-    const cx = 0.35 - age * 0.25;
-    const cy = 0.136 - age * 0.016;
-    const rx = 0.115 + age * 0.22;
-    const rz = 0.075 + age * 0.14;
-    const ryPersp = 0.022 + age * 0.022; // spessore ovale 3D ben leggibile anche di profilo!
-
-    // A) Onda d'aria interna bianco-ghiaccio luminosa (comunica subito "salto sull'aria"!)
-    if (age < 0.72) {
-      const iu = age / 0.72;
-      const iFade = Math.min(1, (1 - iu) ** 0.85 * 1.15);
-      const irx = 0.075 + iu * 0.18;
-      const irz = 0.048 + iu * 0.11;
-      const iry = 0.016 + iu * 0.016;
-      const iSegs = 28;
-      for (let j = 0; j < iSegs; j++) {
-        const ang = (TAU * j) / iSegs - age * 1.8;
-        const lx = cx + Math.cos(ang) * irx;
-        const lz = Math.sin(ang) * irz;
-        const ly = cy + 0.014 + Math.sin(ang) * iry;
-        const pr = projectLocal(lx, ly, lz);
-        if (pr.c < 1 || pr.c >= COLS - 1 || pr.r < 1 || pr.r >= ROWS - 1) continue;
-        const ci = pr.r * COLS + pr.c;
-        if (pr.z + 0.01 <= zbuf[ci]) continue;
-        const code = (j % 3 === 0) ? 42 : (j % 2 === 0) ? 61 : 126; // * = ~
-        const col = (j % 4 === 0) ? snowC : iceC;
-        setCell(ci, code, Math.min(1, col[0] * iFade), Math.min(1, col[1] * iFade), Math.min(1, col[2] * iFade));
-      }
-      // Brevi sbuffi d'aria verso l'alto sotto gli zoccoli subito dopo lo stacco (effetto spinta sull'aria!)
-      if (age < 0.34) {
-        const pFade = (1 - age / 0.34) * 0.98;
-        for (const [ox, ch] of [[-0.13, 47], [-0.04, 124], [0.05, 124], [0.14, 92]]) {
-          const pr = projectLocal(cx + ox * (1 + age * 2.2), cy + 0.030 + age * 0.12, 0.04);
-          if (pr.c < 1 || pr.c >= COLS - 1 || pr.r < 1 || pr.r >= ROWS - 1) continue;
-          const ci = pr.r * COLS + pr.c;
-          if (pr.z <= zbuf[ci]) continue;
-          setCell(ci, ch, iceC[0] * pFade, iceC[1] * pFade, iceC[2] * pFade);
+    if (u < 0.85) {
+      const vis = smoother(u / 0.12);
+      const sc = (0.72 + 0.16 * Math.sin(u * Math.PI)) * vis;
+      // Luminoso arco "paracadute di stelle dorate" sopra il pacchetto durante la discesa morbida!
+      if (u > 0.18) {
+        const pVis = smoother((u - 0.18) / 0.16) * (u > 0.78 ? (0.85 - u) / 0.07 : 1);
+        const capPr = projectLocal(gx, gy + 0.080, gz);
+        for (const [dc, dr, ch] of [[-3, 0, 46], [-2, -1, 43], [-1, -2, 42], [0, -2, 64], [1, -2, 42], [2, -1, 43], [3, 0, 46], [-1, -1, 47], [1, -1, 92], [0, 0, 124]]) {
+          const cc = capPr.c + dc, rr = capPr.r + dr;
+          if (cc < 1 || cc >= COLS - 1 || rr < 1 || rr >= ROWS - 1) continue;
+          const ci = rr * COLS + cc;
+          if (capPr.z + 0.025 <= zbuf[ci]) continue;
+          const col = (ch === 64 || ch === 42) ? [1, 0.97, 0.84] : goldC;
+          setCell(ci, ch, Math.min(1, col[0] * pVis), Math.min(1, col[1] * pVis), Math.min(1, col[2] * pVis));
         }
       }
-    }
-
-    // B) Anello 3D natalizio principale (denso e brillante: oro, neve, rosso rubino, verde agrifoglio e ghiaccio!)
-    const segs = 44;
-    for (let j = 0; j < segs; j++) {
-      const ang = (TAU * j) / segs + age * 1.05 + h * 0.65;
-      const lx = cx + Math.cos(ang) * rx;
-      const lz = Math.sin(ang) * rz;
-      const ly = cy + Math.sin(ang) * ryPersp;
-      const pr = projectLocal(lx, ly, lz);
-      if (pr.c < 1 || pr.c >= COLS - 1 || pr.r < 1 || pr.r >= ROWS - 1) continue;
-      const ci = pr.r * COLS + pr.c;
-      if (pr.z + 0.005 <= zbuf[ci]) continue;
-      const tw = 0.78 + 0.28 * Math.sin(curT * 13 + j * 1.7 + h * 3);
-      const lum = Math.min(1.12, fade * tw * 1.18);
-      if (lum < 0.14) continue;
-      const cPick = festiveCols[(j + h) % festiveCols.length];
-      const code = (j % 5 === 0) ? (u < 0.45 ? 42 : 43)   // * / + (stelline natalizie)
-                 : (j % 5 === 2) ? (u < 0.50 ? 111 : 43)  // o / + (palline/luci natalizie!)
-                 : (j % 5 === 3) ? (u < 0.55 ? 126 : 45)  // ~ / - (scia d'aria!)
-                 : (u < 0.50 ? 43 : 46);
-      setCell(ci, code, Math.min(1, cPick[0] * lum), Math.min(1, cPick[1] * lum), Math.min(1, cPick[2] * lum));
-    }
-
-    // C) 12 fiocchi di neve & scintille natalizie che turbinano attorno all'onda d'aria!
-    for (let s = 0; s < 12; s++) {
-      const ang = (TAU * s) / 12 + h * 1.1 + age * 0.75;
-      const dist = (0.09 + age * 0.24) * (0.72 + 0.36 * ((s * 5) % 3) / 2);
-      const lx = cx + Math.cos(ang) * dist;
-      const lz = Math.sin(ang) * dist * 0.68;
-      const ly = cy + Math.sin(u * Math.PI) * 0.055 - u * u * 0.045 + Math.sin(ang) * 0.022;
-      const pr = projectLocal(lx, ly, lz);
-      if (pr.c < 1 || pr.c >= COLS - 1 || pr.r < 1 || pr.r >= ROWS - 1) continue;
-      const ci = pr.r * COLS + pr.c;
-      if (pr.z + 0.005 <= zbuf[ci]) continue;
-      const col = festiveCols[(s + h * 2) % festiveCols.length];
-      const lum = Math.min(1.12, fade * (0.78 + 0.26 * Math.sin(curT * 15 + s * 2.3)) * 1.18);
-      if (lum > 0.16) {
-        const code = (s % 4 === 0) ? 42 : (s % 4 === 1) ? 120 : (s % 4 === 2) ? 43 : 111; // * x + o
-        setCell(ci, code, Math.min(1, col[0] * lum), Math.min(1, col[1] * lum), Math.min(1, col[2] * lum));
+      renderMiniGift3D(gx, gy, gz, gAge * 1.4 + k, gAge * 2.1 + k * 1.3, bCol, rCol, sc, vis);
+    } else {
+      // Sbuffo di stelle dorate quando il regalo si posa sui tetti innevati del villaggio!
+      const puff = (u - 0.85) / 0.15;
+      const pr = projectLocal(gx, gy, gz);
+      const rad = 1.4 + puff * 6.5;
+      const fade = (1 - puff) ** 0.9;
+      for (let j = 0; j < 12; j++) {
+        const ang = (TAU * j) / 12 + k * 0.7;
+        const c = Math.round(pr.c + Math.cos(ang) * rad * 1.45);
+        const r = Math.round(pr.r + Math.sin(ang) * rad * 0.72);
+        if (c < 1 || c >= COLS - 1 || r < 1 || r >= ROWS - 1) continue;
+        const col = (j % 3 === 0) ? iceC : goldC;
+        setCell(r * COLS + c, fade > 0.55 ? 42 : fade > 0.25 ? 43 : 46,
+          Math.min(1, col[0] * fade), Math.min(1, col[1] * fade), Math.min(1, col[2] * fade));
       }
     }
   }
 }
 
-// Calcola la traiettoria cinematografica della scenetta (ingresso in volo -> loop alternato al centro con cambi C² ultra-smooth!)
+// ---- ANIMAZIONE 2 (A): Stella di Natale 3D sfaccettata che sboccia nella mano di Babbo Natale! ----
+function drawSantaMagicStar3D(Q, starPos, anim2, curT, projectLocal, ca, sa, cp, sp) {
+  if (anim2 <= 0.03 || !Q.magicStar) return;
+  const starPts = Q.magicStar;
+  const goldC = themeRGB.gold;
+  const rotY = curT * 1.35;
+  const cY = Math.cos(rotY), sY = Math.sin(rotY);
+  const scale = 0.25 + 0.75 * smoother(anim2);
+
+  for (let i = 0; i < starPts.length; i++) {
+    const p = starPts[i];
+    const px0 = p[0] * scale, py0 = p[1] * scale, pz0 = p[2] * scale;
+    const px = px0 * cY - pz0 * sY, pz = px0 * sY + pz0 * cY;
+    const nx = p[3] * cY - p[5] * sY, ny = p[4], nz = p[3] * sY + p[5] * cY;
+
+    const pr = projectLocal(starPos[0] + px, starPos[1] + py0, starPos[2] + pz);
+    if (pr.c < 1 || pr.c >= COLS - 1 || pr.r < 1 || pr.r >= ROWS - 1) continue;
+    const ci = pr.r * COLS + pr.c;
+    const zt = pr.z + 0.045;
+    if (zt <= zbuf[ci]) continue;
+    zbuf[ci] = zt;
+
+    const pnx = nx * cp - ny * sp, pny = nx * sp + ny * cp;
+    const nxr = pnx * ca - nz * sa, nzr = pnx * sa + nz * ca;
+    const nyc = pny * CT + nzr * ST, nzc = -pny * ST + nzr * CT;
+    const dot = Math.max(0, nxr * LIGHT[0] + nyc * LIGHT[1] + nzc * LIGHT[2]);
+    const spec = Math.max(0, nzc) ** 2 * 0.55;
+    const lum = Math.min(1.15, (0.72 + 0.36 * dot + spec) * anim2);
+    const wh = Math.min(0.85, 0.22 + spec * 0.85 + p[6] * 0.20);
+    const code = (spec > 0.28 || p[6]) ? 64 : dot > 0.45 ? 35 : 42; // @ # *
+    setCell(ci, code,
+      Math.min(1, (goldC[0] * (1 - wh) + wh) * lum),
+      Math.min(1, (goldC[1] * (1 - wh) + 0.97 * wh) * lum),
+      Math.min(1, (goldC[2] * (1 - wh) + 0.88 * wh) * lum));
+  }
+
+  // Raggi luminosi dorati attorno alla Stella 3D di Babbo Natale
+  const spr = projectLocal(starPos[0], starPos[1], starPos[2]);
+  if (spr.c >= 2 && spr.c < COLS - 2 && spr.r >= 2 && spr.r < ROWS - 2) {
+    const pulse = 0.80 + 0.25 * Math.sin(curT * 5.2);
+    const rays = [
+      [1, 0, 45, 7], [-1, 0, 45, 7], [0, -1, 124, 4], [0, 1, 124, 4],
+      [1, -1, 47, 4], [-1, -1, 92, 4], [1, 1, 92, 4], [-1, 1, 47, 4]
+    ];
+    for (const [dx, dy, ch, baseL] of rays) {
+      const L = Math.max(1, Math.round(baseL * anim2 * pulse));
+      for (let j = 2; j < 2 + L; j++) {
+        const c = spr.c + dx * j, r = spr.r + dy * j;
+        if (c < 1 || c >= COLS - 1 || r < 1 || r >= ROWS - 1) continue;
+        const ci = r * COLS + c;
+        if (chars[ci] || spr.z + 0.01 <= zbuf[ci]) continue;
+        const frac = (j - 2) / Math.max(1, L);
+        const f = ((1 - frac) ** 1.15) * anim2 * pulse * 0.92;
+        if (f < 0.14) continue;
+        const code = frac > 0.62 ? 46 : frac > 0.34 ? 43 : ch;
+        setCell(ci, code, Math.min(1, (goldC[0]*0.7 + 0.3)*f), Math.min(1, (goldC[1]*0.7 + 0.28)*f), Math.min(1, (goldC[2]*0.5 + 0.26)*f));
+      }
+    }
+  }
+}
+
+// ---- ANIMAZIONE 2 (B): Fascio Volumetrico 3D dal Naso-Faro di Rudolph & Corona Orbitale 3D di Cristalli di Neve! ----
+function drawBeaconAndSnowHalo(nosePos, anim2, curT, projectLocal) {
+  if (anim2 <= 0.02) return;
+  const goldC = themeRGB.gold;
+  const noseC = themeRGB.nose;
+  const iceC  = [0.80, 0.96, 1.00];
+  const snowC = [0.99, 0.99, 1.00];
+  const holly = [0.24, 0.94, 0.52];
+
+  // 1. Cono volumetrico luminoso dal naso-faro di Rudolph (brilla sopra l'aurora rispettando solo zbuf 3D!)
+  const beamPitch = 0.22 + 0.14 * Math.sin(curT * 1.15);
+  const cB = Math.cos(beamPitch), sB = Math.sin(beamPitch);
+  for (let d = 1; d <= 28; d++) {
+    const f = d / 28;
+    const dist = 0.05 + f * 0.88;
+    const spread = 0.025 + f * 0.28;
+    const nPts = 5 + Math.floor(f * 8);
+    for (let j = 0; j < nPts; j++) {
+      const sOff = (j / Math.max(1, nPts - 1)) * 2 - 1;
+      const isEdge = (j === 0 || j === nPts - 1);
+      const ang = (j * 2.399) + curT * 0.85 + d * 0.35;
+      const bx = dist * cB - (sOff * spread) * sB;
+      const by = dist * sB + (sOff * spread) * cB;
+      const bz = Math.sin(ang) * spread * 0.45;
+      const pr = projectLocal(nosePos[0] + bx, nosePos[1] + by, nosePos[2] + bz);
+      if (pr.c < 1 || pr.c >= COLS - 1 || pr.r < 1 || pr.r >= ROWS - 1) continue;
+      const ci = pr.r * COLS + pr.c;
+      if (pr.z <= zbuf[ci]) continue;
+      const edgeFade = isEdge ? 0.72 : (1 - Math.abs(sOff) * 0.48);
+      const tw = 0.65 + 0.35 * Math.sin(curT * 7.0 + d * 1.1 + j * 2.1);
+      const lum = ((1 - f) ** 0.92) * edgeFade * tw * anim2 * 0.95;
+      if (lum < 0.14) continue;
+      const warmMix = f * 0.68;
+      const cr = noseC[0] * (1 - warmMix) + goldC[0] * warmMix;
+      const cg = noseC[1] * (1 - warmMix) + goldC[1] * warmMix;
+      const cb = noseC[2] * (1 - warmMix) + goldC[2] * warmMix;
+      const code = isEdge ? (j === 0 ? 47 : 45) : (lum > 0.56 && (j + d) % 3 === 0) ? 42 : lum > 0.38 ? 43 : lum > 0.24 ? 58 : 46;
+      setCell(ci, code, Math.min(1, cr * lum), Math.min(1, cg * lum), Math.min(1, cb * lum));
+    }
+  }
+
+  // 2. Corona Orbitale 3D inclinata di cristalli di neve, lucine natalizie e nastro d'oro (passa DAVANTI e DIETRO in 3D!)
+  const ringPts = 180;
+  const tiltR = 0.27;
+  const cT = Math.cos(tiltR), sT = Math.sin(tiltR);
+  const haloCols = [goldC, snowC, iceC, noseC, holly];
+  for (let k = 0; k < ringPts; k++) {
+    const baseA = (TAU * k) / ringPts + curT * 0.52;
+    const radScale = 0.86 + 0.14 * smoother(anim2);
+    const wave = Math.sin(baseA * 5 - curT * 2.2) * 0.025;
+    const ux = Math.cos(baseA) * (0.96 + wave) * radScale;
+    const uz = Math.sin(baseA) * (0.48 + wave * 0.5) * radScale;
+    const uy = Math.sin(baseA * 2 + curT * 1.4) * 0.045;
+    const lx = 0.02 + ux * cT - uy * sT;
+    const ly = 0.45 + ux * sT + uy * cT;
+    const lz = uz;
+
+    const pr = projectLocal(lx, ly, lz);
+    if (pr.c < 1 || pr.c >= COLS - 1 || pr.r < 1 || pr.r >= ROWS - 1) continue;
+    const ci = pr.r * COLS + pr.c;
+    if (pr.z + 0.012 <= zbuf[ci]) continue; // Vera profondita' 3D davanti e dietro slitta & Rudolph!
+
+    const depthFade = 0.62 + 0.44 * (0.5 + 0.5 * Math.sin(baseA));
+    const tw = 0.72 + 0.32 * Math.sin(curT * 6.8 + k * 1.7);
+    const lum = Math.min(1.18, anim2 * depthFade * tw * 1.12);
+    if (lum < 0.15) continue;
+
+    const isCrystal = (k % 15 === 0);
+    const isLight   = (k % 15 === 7);
+    const col = isCrystal ? snowC : isLight ? haloCols[((k / 7) | 0) % haloCols.length] : (k % 2 === 0 ? goldC : iceC);
+    const code = isCrystal ? 64 : isLight ? 79 : (k % 4 === 0) ? 42 : (k % 2 === 0) ? 43 : 126; // @ O * + ~
+    setCell(ci, code, Math.min(1, col[0] * lum), Math.min(1, col[1] * lum), Math.min(1, col[2] * lum));
+
+    // Cristalli di neve ASCII scintillanti attorno ai nodi principali della corona!
+    if (isCrystal && lum > 0.55) {
+      for (const [dc, dr, ch] of [[-1, 0, 45], [1, 0, 45], [0, -1, 124], [0, 1, 124]]) {
+        const sc = pr.c + dc, sr = pr.r + dr;
+        if (sc < 1 || sc >= COLS - 1 || sr < 1 || sr >= ROWS - 1) continue;
+        const si = sr * COLS + sc;
+        if (pr.z + 0.008 <= zbuf[si]) continue;
+        setCell(si, ch, Math.min(1, iceC[0] * lum * 0.78), Math.min(1, iceC[1] * lum * 0.78), Math.min(1, iceC[2] * lum * 0.85));
+      }
+    }
+  }
+}
+
+// Calcola la traiettoria cinematografica della scenetta (ingresso in volo -> 2 spettacoli 3D C² ultra-smooth!)
 function sceneMotion(curT) {
   const offSpan = Math.max(1.45, (COLS * 0.56) / Math.max(1, SCALE_X) + 0.45);
   if (curT < T_ENTER) {
@@ -1884,7 +1776,7 @@ function sceneMotion(curT) {
     const tx = -offSpan * (1 - ease);
     const ty = 0.065 * Math.sin(u * Math.PI) + 0.035 * (1 - ease);
     const pitch = 0.10 * Math.cos(u * Math.PI) * (1 - u * 0.5);
-    return { tx, ty, tz: 0.16 * (1 - ease), pitch, autoYaw: HERO_YAW * ease };
+    return { tx, ty, tz: 0.16 * (1 - ease), pitch, autoYaw: HERO_YAW * ease, bankRoll: 0 };
   }
   if (curT < T_SETTLE) {
     const u = (curT - T_ENTER) / (T_SETTLE - T_ENTER);
@@ -1894,23 +1786,28 @@ function sceneMotion(curT) {
       ty: 0.020 * Math.sin((curT - T_ENTER) * 2.0) * s,
       tz: 0,
       pitch: 0.025 * Math.sin(u * Math.PI),
-      autoYaw: HERO_YAW + 0.05 * Math.sin(u * Math.PI)
+      autoYaw: HERO_YAW + 0.05 * Math.sin(u * Math.PI),
+      bankRoll: 0
     };
   }
   const elap = curT - T_SETTLE;
-  const introBlend = smoother(elap / 0.85);
+  const introBlend = smoother(elap / 0.90);
   const acts = computeSceneActs(curT);
-  const baseYaw = HERO_YAW + 0.15 * Math.sin(elap * 0.40) * introBlend;
-  // Blend C² continuo tra posa lancio/saltelli (-0.18), crociera fluida e saluto OH OH OH (+0.26) -> ZERO scatti!
-  const act1Yaw = baseYaw * (1 - acts.act1Blend * 0.72) + (-0.18) * (acts.act1Blend * 0.72);
-  const targetYaw = act1Yaw * (1 - acts.greetTurn) + 0.26 * acts.greetTurn;
-  return {
-    tx: 0.026 * Math.sin(elap * 0.72) * (1 - acts.greetTurn * 0.5) * introBlend,
-    ty: 0.018 * Math.sin(elap * 1.85) * (1 - acts.act1Blend * 0.35) * introBlend + acts.greetTurn * 0.014,
-    tz: 0.022 * Math.cos(elap * 0.72) * introBlend + acts.greetTurn * 0.08,
-    pitch: 0.020 * Math.cos(elap * 1.85) * (1 - acts.greetTurn * 0.6 - acts.act1Blend * 0.45) * introBlend,
-    autoYaw: targetYaw
-  };
+  const a1 = acts.anim1Blend, a2 = acts.anim2Blend;
+
+  // Animazione 1: virata celeste 3D a S elegante; Animazione 2: inquadratura eroica 3/4 ravvicinata!
+  const flyYaw  = -0.22 + 0.24 * Math.sin(elap * 0.58);
+  const heroYaw = 0.18 + 0.08 * Math.sin(elap * 0.42);
+  const baseYaw = HERO_YAW + 0.14 * Math.sin(elap * 0.40) * introBlend;
+  const autoYaw = baseYaw * Math.max(0, 1 - a1 - a2) + flyYaw * a1 + heroYaw * a2;
+
+  const bankRoll = a1 * 0.10 * Math.cos(elap * 0.58);
+  const tx = (0.045 * Math.sin(elap * 0.62) * a1 + 0.018 * Math.sin(elap * 0.45) * (1 - a1)) * introBlend;
+  const ty = (0.045 * Math.sin(elap * 1.15) * a1 + 0.022 * Math.sin(elap * 1.40) * (1 - a1) + 0.022 * a2) * introBlend;
+  const tz = (0.035 * Math.cos(elap * 0.62) * a1 + 0.12 * a2) * introBlend;
+  const pitch = (0.060 * Math.cos(elap * 1.15) * a1 + 0.020 * Math.cos(elap * 1.40) * (1 - a1) + 0.030 * a2) * introBlend;
+
+  return { tx, ty, tz, pitch, autoYaw, bankRoll };
 }
 
 // Accensione della scritta "Buon Natale" sincronizzata al passaggio reale del naso di Rudolph sotto di essa!
@@ -2057,8 +1954,12 @@ function frame(Q, t, yawUser) {
   cols.fill(0);
   zbuf.fill(-1e9);
 
-  // 1. Sfondo notturno IDENTICO a index.html: aurora, stelle, stella cadente, montagne, villaggio e luna!
-  drawAurora(t);
+  const mot = sceneMotion(t);
+  const acts = computeSceneActs(t);
+  const a1 = acts.anim1Blend, a2 = acts.anim2Blend;
+
+  // 1. Sfondo notturno IDENTICO a index.html: aurora (con riflessi festivi oro-rubino nell'Animazione 2!), stelle, montagne, villaggio e luna!
+  drawAurora(t, a2);
   for (const [sc, sr, ph, spd, tint, kind] of SKY_STARS) {
     const i = sr * COLS + sc;
     const tw = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(t * spd + ph));
@@ -2089,176 +1990,87 @@ function frame(Q, t, yawUser) {
     setCell(i, ch, 0.82 * tw, 0.90 * tw, 1.0 * tw);
   }
 
-  // 3. Cinematica viva alternata in 2 atti (transizioni C² ultra-smooth!):
-  //    Atto 1 -> Babbo si alza e lancia 4 regali A DESTRA E A SINISTRA (poi si risiede senza salutare);
-  //              Rudolph fa 2 serie di 3 SALTELLI CONSECUTIVI ARTICOLATI rimbalzando sull'aria con effetto natalizio,
-  //              facendo sbandare dolcemente la slitta dietro di se'!
-  //    Atto 2 -> Saluto "OH! OH! OH!": seduto, Babbo e Rudolph si girano dolcemente verso chi guarda + 3 scritte 3D in scia!
-  const mot = sceneMotion(t);
-  const acts = computeSceneActs(t);
+  // 3. Cinematica cinematografica 3D in 2 spettacoli (stessa magia poetica e volumetrica di index.html!):
+  //    Animazione 1 -> Vortice di Stelle (doppia elica dorata 3D avvolgente) + volo celeste bancato + regali a paracadute di stelle!
+  //    Animazione 2 -> Il Faro di Rudolph (impennata araldica + fascio volumetrico) + Corona Orbitale 3D di Neve + Stella 3D di Babbo!
   const yaw = mot.autoYaw + yawUser;
   const ca = Math.cos(yaw), sa = Math.sin(yaw);
   const cp = Math.cos(mot.pitch), sp = Math.sin(mot.pitch);
+  const bankRoll = mot.bankRoll || 0;
+  const cBk = Math.cos(bankRoll), sBk = Math.sin(bankRoll);
 
-  const standLift = acts.standAmt * 0.115;
-
-  // Rotazione 3D testa & busto di Babbo (segue i lanci dx/sx, poi si gira fluido per "OH! OH! OH!")
-  const santaHeadYaw = acts.greetTurn * 1.15 + acts.throwHeadAim;
+  // Pose regali di Babbo Natale:
+  //   Animazione 1 -> seduto comodamente, guida con gesto morbido il volo nella spirale di stelle;
+  //   Animazione 2 -> si gira con calore in 3/4 (+0.78 rad) e leva alta la Stella 3D di Natale nella mano destra!
+  const santaHeadYaw = a2 * 0.78 + a1 * 0.14 * Math.sin(t * 0.85);
   const cSH = Math.cos(santaHeadYaw), sSH = Math.sin(santaHeadYaw);
-  const santaBodyYaw = acts.greetTurn * 0.34 + acts.throwBodyTwist;
+  const santaBodyYaw = a2 * 0.24;
   const cSB = Math.cos(santaBodyYaw), sSB = Math.sin(santaBodyYaw);
-  const rudHeadYaw = acts.greetTurn * 1.06;
+  const rudHeadYaw = a2 * 0.38; // leggero profilo araldico 3/4 cosi' il naso-faro illumina il cielo davanti a se'!
   const cRH = Math.cos(rudHeadYaw), sRH = Math.sin(rudHeadYaw);
-  const laughShiftY = acts.laughBob * 0.018;
 
-  // Braccio destro di Babbo con blending C² continuo (riposo sulla slitta <-> lancio regali <-> saluto OH! OH! OH!)
-  const restArmAng = -1.42 + 0.03 * Math.sin(t * 2.4);
-  const wavePose = -0.36 + Math.sin(t * 10.4) * 0.28;
-  const armFromThrow = restArmAng * (1 - acts.throwArmMix) + acts.throwArmAng * acts.throwArmMix;
-  const armAng = armFromThrow * (1 - acts.greetTurn) + wavePose * acts.greetTurn;
+  const armFly   = -0.92 + 0.16 * Math.sin(t * 1.9); // braccio morbido e composto durante il volo
+  const armStar  = -0.18 + 0.05 * Math.sin(t * 2.2); // braccio alzato con fierezza per reggere la Stella 3D!
+  const armAng   = armFly * (1 - a2) + armStar * a2;
   const cw = Math.cos(armAng), sw = Math.sin(armAng);
 
-  // ---- CINEMATICA ARTICOLATA ULTRA-SMOOTH DI RUDOLPH (2 SERIE x 3 SALTELLI IN SUCCESSIONE!) ----
-  // Posa di base: trotto aereo calmo e fluido con ginocchia articolate
-  const gentlePh = t * 4.4;
-  const baseLegs = [
-    [ 0.22 * Math.sin(gentlePh) + 0.10,             -0.46 * Math.max(0, Math.sin(gentlePh + 0.55)) - 0.10, -0.16 * Math.max(0, Math.sin(gentlePh + 0.55)) ],
-    [ 0.22 * Math.sin(gentlePh + Math.PI) + 0.08,   -0.46 * Math.max(0, Math.sin(gentlePh + Math.PI + 0.55)) - 0.10, -0.16 * Math.max(0, Math.sin(gentlePh + Math.PI + 0.55)) ],
-    [-0.20 * Math.sin(gentlePh + 0.4) - 0.06,       -0.34 * Math.max(0, -Math.sin(gentlePh + 0.8)) - 0.08, -0.12 * Math.max(0, -Math.sin(gentlePh + 0.8)) ],
-    [-0.20 * Math.sin(gentlePh + Math.PI + 0.4) - 0.06, -0.34 * Math.max(0, -Math.sin(gentlePh + Math.PI + 0.8)) - 0.08, -0.12 * Math.max(0, -Math.sin(gentlePh + Math.PI + 0.8)) ]
+  // Posizione 3D della Stella di Natale sospesa sopra la mano destra di Babbo nell'Animazione 2!
+  const hDx0 = -0.172 - SANTA_SHOULDER[0], hDy0 = 0.715 - SANTA_SHOULDER[1];
+  const starLoc = [
+    SANTA_SHOULDER[0] + hDx0 * cw - hDy0 * sw + 0.025,
+    SANTA_SHOULDER[1] + hDx0 * sw + hDy0 * cw + 0.118 + 0.012 * Math.sin(t * 3.1),
+    0.165
   ];
-  const baseY = 0.011 * Math.sin(gentlePh + 0.4);
-  const basePitch = 0.022 * Math.sin(gentlePh - 0.5);
-  const baseNeck = 0.035 * Math.sin(gentlePh * 0.5);
-  const baseHead = 0.055 * Math.sin(gentlePh * 0.5) + acts.greetTurn * 0.11 * Math.sin(t * 7.2);
-  const baseTail = 0.11 * Math.sin(gentlePh * 1.2);
 
-  // Calcola il peso continuo C² (hopChainBlend) e i parametri continui C∞ delle 2 serie di 3 saltelli consecutivi!
-  let hopChainBlend = 0;
-  let hopY = 0, hopPitch = 0, hopNeck = 0, hopHead = 0, hopTail = 0;
-  let airPadGlow = 0, hopAirGlow = 0;
-  const hopLegs = [[0.08, -0.16, -0.04], [0.04, -0.14, -0.04], [-0.06, -0.14, -0.04], [-0.10, -0.16, -0.04]];
+  // ---- CINEMATICA ARTICOLATA MAESTOSA DI RUDOLPH (Galoppo Celeste Lento <-> Impennata Araldica!) ----
+  // Animazione 1: galoppo aereo lento, sinuoso e regale con piega fluida di tutte le articolazioni (zero fretta!)
+  const skyPh = t * 3.6;
+  const canterLegs = [
+    [ 0.42 * Math.sin(skyPh) + 0.18,               -0.78 * Math.max(0, Math.sin(skyPh + 0.50)) - 0.12, -0.24 * Math.max(0, Math.sin(skyPh + 0.50)) ],
+    [ 0.42 * Math.sin(skyPh + 0.95) + 0.14,        -0.78 * Math.max(0, Math.sin(skyPh + 1.45)) - 0.12, -0.24 * Math.max(0, Math.sin(skyPh + 1.45)) ],
+    [-0.38 * Math.sin(skyPh + 0.55) - 0.10,        -0.46 * Math.max(0, -Math.sin(skyPh + 0.95)) - 0.10, -0.18 * Math.max(0, -Math.sin(skyPh + 0.95)) ],
+    [-0.38 * Math.sin(skyPh + 1.50) - 0.10,        -0.46 * Math.max(0, -Math.sin(skyPh + 1.90)) - 0.10, -0.18 * Math.max(0, -Math.sin(skyPh + 1.90)) ]
+  ];
+  const canterY     = 0.022 * Math.sin(skyPh - 0.35);
+  const canterPitch = 0.065 * Math.sin(skyPh - 0.85);
+  const canterNeck  = 0.070 * Math.sin(skyPh - 0.25);
+  const canterHead  = -0.050 * Math.sin(skyPh - 0.25);
+  const canterTail  = 0.22 * Math.sin(skyPh + 0.4);
 
-  if (acts.relCyc >= 0) {
-    for (let si = 0; si < HOP_SERIES.length; si++) {
-      const ds = acts.relCyc - HOP_SERIES[si];
-      const chainLen = HOP_COUNT * HOP_STEP; // 3 * 0.78 = 2.34s
-      if (ds >= -0.38 && ds <= chainLen + 0.46) {
-        const blendIn  = smoother((ds + 0.38) / 0.42);
-        const blendOut = smoother((chainLen + 0.46 - ds) / 0.48);
-        hopChainBlend = blendIn * blendOut;
+  // Animazione 2: Impennata araldica scultorea (petto fiero in alto, ginocchia anteriori piegate con eleganza in 3D!)
+  const breathe = Math.sin(t * 2.4);
+  const rearLegs = [
+    [ 0.86 + 0.08 * breathe,  -1.56 - 0.08 * breathe, -0.44 ], // Anteriore sx sollevata e piegata con grazia!
+    [ 0.58 - 0.07 * breathe,  -1.32 + 0.06 * breathe, -0.34 ], // Anteriore dx sfalsata per lettura 3D nitida!
+    [-0.24 + 0.04 * breathe,  -0.28,                  -0.10 ], // Posteriori fiere e distese
+    [-0.34 - 0.04 * breathe,  -0.34,                  -0.12 ]
+  ];
+  const rearY     = 0.068 + 0.014 * breathe;
+  const rearPitch = 0.24 + 0.03 * breathe;
+  const rearNeck  = 0.16 + 0.03 * Math.sin(t * 2.0);
+  const rearHead  = -0.20 - 0.03 * Math.sin(t * 2.0);
+  const rearTail  = 0.36 + 0.10 * Math.sin(t * 3.8);
 
-        const p = ds / HOP_STEP; // 0..3 continui (0,1,2,3 = rimbalzo elastico sull'aria; 0.5,1.5,2.5 = apice salto!)
-        const inAir = p > 0 && p < HOP_COUNT;
-        const phi = p * TAU;
-        const raw = inAir ? (0.5 - 0.5 * Math.cos(phi)) : 0;
-        const air = raw * (1.44 - 0.44 * raw);              // parabola morbida C∞ con apice arioso!
-        const sinP = inAir ? Math.sin(phi) : 0;             // +1 in salita, -1 in discesa
-        const tuck = air * (0.76 + 0.24 * sinP);            // massima piega ginocchia salendo/all'apice!
-        const rise = Math.max(0, sinP) * air;
-        const fall = Math.max(0, -sinP) * air;
-
-        // Compressione elastica continua ad ogni contatto d'aria (p = 0, 1, 2, 3!)
-        let crouch = 0;
-        if (p >= -0.26 && p <= HOP_COUNT + 0.26) {
-          const cWave = (0.5 + 0.5 * Math.cos(phi)) ** 3;
-          const cEnv = smoother((p + 0.26) / 0.26) * smoother((HOP_COUNT + 0.26 - p) / 0.26);
-          crouch = cWave * cEnv;
-        }
-
-        hopY      = 0.148 * air - 0.032 * crouch;
-        hopPitch  = 0.24 * sinP * (0.35 + 0.65 * air) + 0.07 * air - 0.09 * crouch;
-        hopNeck   = 0.20 * air - 0.14 * crouch;
-        hopHead   = -0.15 * air + 0.10 * crouch;
-        hopTail   = 0.48 * air - 0.22 * crouch;
-        airPadGlow = Math.min(1, crouch * 1.15 + rise * 0.55);
-        hopAirGlow = air * 0.45;
-
-        // Anteriori (FL & FR sfalsate per leggere chiaramente entrambe le ginocchia piegate in 3D!)
-        hopLegs[0] = [
-           0.96 * tuck + 0.30 * crouch + 0.08,
-          -1.72 * tuck - 0.76 * crouch - 0.14,
-          -0.46 * tuck + 0.26 * crouch - 0.04
-        ];
-        hopLegs[1] = [
-           0.70 * tuck + 0.24 * crouch + 0.04,
-          -1.48 * tuck - 0.66 * crouch - 0.12,
-          -0.38 * tuck + 0.22 * crouch - 0.04
-        ];
-        // Posteriori (spinta elastica sull'aria -> garretto raccolto in volo -> ammortizzo morbido)
-        hopLegs[2] = [
-          -0.78 * (rise * 0.95 + air * 0.45) + 0.42 * crouch + 0.18 * fall - 0.04,
-           0.36 * rise - 0.68 * (air * (1 - 0.45 * rise)) - 0.82 * crouch - 0.12,
-          -0.42 * air + 0.32 * crouch - 0.04
-        ];
-        hopLegs[3] = [
-          -0.66 * (rise * 0.95 + air * 0.38) + 0.36 * crouch + 0.14 * fall - 0.08,
-           0.30 * rise - 0.58 * (air * (1 - 0.45 * rise)) - 0.74 * crouch - 0.14,
-          -0.36 * air + 0.28 * crouch - 0.04
-        ];
-        break;
-      }
-    }
-  }
-
-  // Blend C² continuo tra posa aerea calma e serie di 3 saltelli consecutivi -> ZERO stacchi!
+  // Blending C² continuo tra volo celeste e impennata araldica -> ZERO scatti!
   const legAngles = [0, 1, 2, 3].map(li => [
-    baseLegs[li][0] * (1 - hopChainBlend) + hopLegs[li][0] * hopChainBlend,
-    baseLegs[li][1] * (1 - hopChainBlend) + hopLegs[li][1] * hopChainBlend,
-    baseLegs[li][2] * (1 - hopChainBlend) + hopLegs[li][2] * hopChainBlend
+    canterLegs[li][0] * (1 - a2) + rearLegs[li][0] * a2,
+    canterLegs[li][1] * (1 - a2) + rearLegs[li][1] * a2,
+    canterLegs[li][2] * (1 - a2) + rearLegs[li][2] * a2
   ]);
-  const rudHopY   = baseY     * (1 - hopChainBlend) + hopY     * hopChainBlend;
-  const rudPitch  = basePitch * (1 - hopChainBlend) + hopPitch * hopChainBlend;
-  const neckPitch = baseNeck  * (1 - hopChainBlend) + hopNeck  * hopChainBlend;
-  const headNod   = baseHead  * (1 - hopChainBlend) + hopHead  * hopChainBlend;
-  const tailWag   = baseTail  * (1 - hopChainBlend) + hopTail  * hopChainBlend;
-
-  // ---- SBANDATA ELASTICA DELLA SLITTA INDOTTA DAI SALTELLI DI RUDOLPH! ----
-  // Ogni rimbalzo di Rudolph tira le briglie e fa dondolare/sbandare dolcemente la slitta con inerzia smorzata!
-  let sleighYaw = 0, sleighRoll = 0, sleighPitch = 0, sleighSwayZ = 0, sleighLiftY = 0;
-  if (acts.relCyc >= 0) {
-    for (let h = 0; h < HOP_IMPULSES.length; h++) {
-      const d = acts.relCyc - (HOP_IMPULSES[h] + 0.10); // leggero ritardo fisico lungo le briglie!
-      if (d > 0 && d < 2.25) {
-        const env = (1 - Math.exp(-14 * d)) * Math.exp(-2.35 * d);
-        const dir = (h % 2 === 0) ? 1 : -1;
-        const amp = 0.78 + 0.14 * (h % 3); // slancio crescente nei 3 saltelli consecutivi!
-        sleighYaw   += dir * 0.165 * amp * env * Math.sin(d * 6.8);
-        sleighRoll  += dir * 0.095 * amp * env * Math.sin(d * 6.8 - 0.45);
-        sleighPitch +=       0.082 * amp * env * Math.sin(d * 7.4 + 0.35);
-        sleighSwayZ += dir * 0.062 * amp * env * Math.sin(d * 6.8 - 0.30);
-        sleighLiftY +=       0.032 * amp * env * Math.sin(d * 7.4);
-      }
-    }
-  }
-  const hasSleighSway = Math.abs(sleighYaw) + Math.abs(sleighRoll) + Math.abs(sleighPitch) + Math.abs(sleighSwayZ) > 0.0004;
-  const cSlY = Math.cos(sleighYaw),   sSlY = Math.sin(sleighYaw);
-  const cSlR = Math.cos(sleighRoll),  sSlR = Math.sin(sleighRoll);
-  const cSlP = Math.cos(sleighPitch), sSlP = Math.sin(sleighPitch);
-
-  const xformSleigh = (x, y, z) => {
-    if (!hasSleighSway) return [x, y, z];
-    const dx = x - SLEIGH_SWAY_PIVOT[0], dy = y - SLEIGH_SWAY_PIVOT[1], dz = z - SLEIGH_SWAY_PIVOT[2];
-    const x1 = dx * cSlP - dy * sSlP, y1 = dx * sSlP + dy * cSlP;
-    const y2 = y1 * cSlR - dz * sSlR, z2 = y1 * sSlR + dz * cSlR;
-    const x3 = x1 * cSlY - z2 * sSlY, z3 = x1 * sSlY + z2 * cSlY;
-    return [SLEIGH_SWAY_PIVOT[0] + x3, SLEIGH_SWAY_PIVOT[1] + y2 + sleighLiftY, SLEIGH_SWAY_PIVOT[2] + z3 + sleighSwayZ];
-  };
-  const xformSleighNorm = (nx, ny, nz) => {
-    if (!hasSleighSway) return [nx, ny, nz];
-    const x1 = nx * cSlP - ny * sSlP, y1 = nx * sSlP + ny * cSlP;
-    const y2 = y1 * cSlR - nz * sSlR, z2 = y1 * sSlR + nz * cSlR;
-    return [x1 * cSlY - z2 * sSlY, y2, x1 * sSlY + z2 * cSlY];
-  };
+  const rudLiftY  = canterY     * (1 - a2) + rearY     * a2;
+  const rudPitch  = canterPitch * (1 - a2) + rearPitch * a2;
+  const neckPitch = canterNeck  * (1 - a2) + rearNeck  * a2;
+  const headNod   = canterHead  * (1 - a2) + rearHead  * a2;
+  const tailWag   = canterTail  * (1 - a2) + rearTail  * a2;
 
   // Forward Kinematics (FK) gerarchica per tutti i 12 segmenti delle 4 zampe di Rudolph (3 segmenti per zampa!)
   const legSegFK = new Array(12);
   for (let li = 0; li < 4; li++) {
     const rest = RUD_LEGS[li];
-    const [a1, a2, a3] = legAngles[li];
-    const c1 = Math.cos(a1), s1 = Math.sin(a1);
-    const t2 = a1 + a2, c2 = Math.cos(t2), s2 = Math.sin(t2);
-    const t3 = t2 + a3, c3 = Math.cos(t3), s3 = Math.sin(t3);
+    const [a1L, a2L, a3L] = legAngles[li];
+    const c1 = Math.cos(a1L), s1 = Math.sin(a1L);
+    const t2 = a1L + a2L, c2 = Math.cos(t2), s2 = Math.sin(t2);
+    const t3 = t2 + a3L, c3 = Math.cos(t3), s3 = Math.sin(t3);
     const uDx = rest.knee[0] - rest.hip[0], uDy = rest.knee[1] - rest.hip[1];
     const kneeX = rest.hip[0] + uDx * c1 - uDy * s1;
     const kneeY = rest.hip[1] + uDx * s1 + uDy * c1;
@@ -2274,22 +2086,25 @@ function frame(Q, t, yawUser) {
   const cNP = Math.cos(neckPitch), sNP = Math.sin(neckPitch);
   const cTW = Math.cos(tailWag), sTW = Math.sin(tailWag);
   const chN = Math.cos(headNod + neckPitch), shN = Math.sin(headNod + neckPitch);
-  const pomBobY = 0.016 * Math.sin(t * 4.8 - 0.5) + laughShiftY * 1.3;
+  const pomBobY = 0.015 * Math.sin(t * 3.8 - 0.5);
 
   // Posizione animata del giunto testa sulla cima del collo articolato!
   const nDxH = RUD_HEAD_PIVOT[0] - RUD_NECK_PIVOT[0], nDyH = RUD_HEAD_PIVOT[1] - RUD_NECK_PIVOT[1];
   const animHeadBaseX = RUD_NECK_PIVOT[0] + nDxH * cNP - nDyH * sNP;
   const animHeadBaseY = RUD_NECK_PIVOT[1] + nDxH * sNP + nDyH * cNP;
 
-  // Pulsazione luminosa del naso di Rudolph (brilla piu' forte ad ogni saltello e nel saluto!)
+  // Pulsazione luminosa del naso-faro di Rudolph (massimo splendore nell'Animazione 2!)
   const magicBurst = (t % 5.2) < 1.1 ? Math.sin(((t % 5.2) / 1.1) * Math.PI) : 0;
-  const nosePulse = Math.min(1.42, 0.78 + 0.22 * Math.sin(t * 6.5) + magicBurst * 0.38 + acts.greetTurn * 0.34 + hopAirGlow);
+  const nosePulse = Math.min(1.52, 0.80 + 0.20 * Math.sin(t * 5.8) + magicBurst * 0.34 + a2 * 0.44);
 
-  // Helper proiezione 3D locale (con pitch + yaw + camera tilt) -> schermo ASCII
+  // Helper proiezione 3D locale (con bankRoll + pitch + yaw + camera tilt) -> schermo ASCII
   const projectLocal = (lx, ly, lz) => {
-    const px = lx * cp - (ly - PIVOT_Y) * sp + mot.tx;
-    const py = lx * sp + (ly - PIVOT_Y) * cp + PIVOT_Y + mot.ty;
-    const pz = lz + mot.tz;
+    const dy0 = ly - PIVOT_Y;
+    const by = dy0 * cBk - lz * sBk;
+    const bz = dy0 * sBk + lz * cBk;
+    const px = lx * cp - by * sp + mot.tx;
+    const py = lx * sp + by * cp + PIVOT_Y + mot.ty;
+    const pz = bz + mot.tz;
     const xr = px * ca - pz * sa;
     const zr = px * sa + pz * ca;
     const dy = py - PIVOT_Y;
@@ -2304,16 +2119,16 @@ function frame(Q, t, yawUser) {
     };
   };
 
-  // Helper rotazione + salto verticale del corpo di Rudolph
+  // Helper rotazione + sollevamento verticale del corpo di Rudolph
   const xformRudBody = (x, y) => {
     const dx = x - RUD_BODY_PIVOT[0], dy = y - RUD_BODY_PIVOT[1];
     return [
       RUD_BODY_PIVOT[0] + dx * cRP - dy * sRP,
-      RUD_BODY_PIVOT[1] + dx * sRP + dy * cRP + rudHopY
+      RUD_BODY_PIVOT[1] + dx * sRP + dy * cRP + rudLiftY
     ];
   };
 
-  // Helper trasformazione gerarchica punto testa Rudolph (collo articolato -> giunto testa -> yaw saluto -> corpo!)
+  // Helper trasformazione gerarchica punto testa Rudolph (collo articolato -> giunto testa -> yaw -> corpo!)
   const xformRudHead = (x, y, z) => {
     const dx0 = x - RUD_HEAD_PIVOT[0], dy0 = y - RUD_HEAD_PIVOT[1], dz0 = z - RUD_HEAD_PIVOT[2];
     const nx1 = dx0 * chN - dy0 * shN;
@@ -2324,66 +2139,45 @@ function frame(Q, t, yawUser) {
     return [bx, by, RUD_HEAD_PIVOT[2] + nz2];
   };
 
-  // Posizione animata del centro del naso di Rudolph (segue fedelmente saltelli, collo e saluto!)
   const [noseLocX, noseLocY, noseLocZ] = xformRudHead(0.642, 0.562, 0.0);
 
-  // 4. Scia magica di polvere di stelle dorate dietro i pattini (segue la sbandata della slitta!) + effetto natalizio d'aria sotto Rudolph!
+  // 4. Scia celeste di polvere di stelle dorate dietro i pattini della slitta!
   const trailGlyphs = [42, 43, 126, 58, 46];
   for (const runnerZ of [-0.145, 0.145]) {
-    for (let k = 1; k <= 44; k++) {
-      const f = k / 44;
-      const swayAtten = Math.max(0, 1 - f * 1.1);
-      const baseLx = -0.68 - f * 0.92;
-      const baseLy = 0.14 + Math.sin(t * 4.4 - k * 0.36 + runnerZ * 8) * (0.018 + 0.040 * f) + f * 0.03;
-      const baseLz = runnerZ + Math.cos(t * 3.1 - k * 0.25) * 0.022 * f;
-      const [sx, sy, sz] = xformSleigh(baseLx, baseLy, baseLz);
-      const lx = baseLx * (1 - swayAtten) + sx * swayAtten;
-      const ly = baseLy * (1 - swayAtten) + sy * swayAtten;
-      const lz = baseLz * (1 - swayAtten) + sz * swayAtten;
+    for (let k = 1; k <= 48; k++) {
+      const f = k / 48;
+      const lx = -0.68 - f * (0.96 + a1 * 0.28);
+      const ly = 0.14 + Math.sin(t * 4.2 - k * 0.34 + runnerZ * 8) * (0.018 + 0.044 * f) + f * 0.04;
+      const lz = runnerZ + Math.cos(t * 2.9 - k * 0.24) * 0.028 * f;
       const pr = projectLocal(lx, ly, lz);
       if (pr.c < 1 || pr.c >= COLS - 1 || pr.r < 1 || pr.r >= ROWS - 1) continue;
       const ci = pr.r * COLS + pr.c;
       if (pr.z - 0.02 <= zbuf[ci]) continue;
       const fade = (1 - f) ** 1.15;
-      const tw = 0.55 + 0.45 * Math.sin(t * 10.0 + k * 1.7 + runnerZ * 12);
-      const lum = Math.min(1, fade * tw * 1.05);
+      const tw = 0.55 + 0.45 * Math.sin(t * 9.5 + k * 1.7 + runnerZ * 12);
+      const lum = Math.min(1, fade * tw * (1.0 + a1 * 0.22));
       if (lum < 0.12) continue;
       const gi = Math.min(trailGlyphs.length - 1, Math.floor(f * trailGlyphs.length));
       setCell(ci, trailGlyphs[gi], Math.min(1, goldC[0] * lum), Math.min(1, goldC[1] * lum), Math.min(1, goldC[2] * lum));
     }
   }
-  // Scia leggera di polvere di stelle sotto gli zoccoli di Rudolph durante il volo
-  for (let k = 0; k < 18; k++) {
-    const phase = (t * 0.85 + k / 18) % 1;
-    const lx = 0.36 + (k % 2 ? 0.12 : -0.14) - phase * 0.40 + Math.sin(k * 7.3) * 0.05;
-    const ly = 0.12 - phase * 0.03;
-    const lz = ((k % 2 ? 1 : -1) * 0.055) + Math.cos(k * 5.1) * 0.03;
-    const pr = projectLocal(lx, ly, lz);
-    if (pr.c < 1 || pr.c >= COLS - 1 || pr.r < 1 || pr.r >= ROWS - 1) continue;
-    const ci = pr.r * COLS + pr.c;
-    if (chars[ci] || pr.z - 0.01 <= zbuf[ci]) continue;
-    const fade = Math.sin(phase * Math.PI);
-    const lum = Math.min(1, fade * (0.55 + 0.35 * Math.sin(t * 11 + k * 3)));
-    if (lum > 0.22) {
-      setCell(ci, lum > 0.68 ? 42 : 46, Math.min(1, goldC[0] * lum), Math.min(1, goldC[1] * lum), Math.min(1, (goldC[2] * 0.8 + 0.2) * lum));
-    }
-  }
 
-  // 5. Render nuvola 3D scolpita di Slitta (con sbandata elastica!) + Babbo Natale + Rudolph articolato!
+  // 4 circuiti di scintillio sincronizzati per le lucine della slitta (identico a index.html!)
+  const sleighCircuits = [0, 1, 2, 3].map(ch => {
+    const cyc = (t * 0.90 + ch * 0.25) % 1;
+    if (cyc < 0.58) return 0.96 + 0.16 * Math.sin((cyc / 0.58) * Math.PI);
+    if (cyc < 0.74) return 0.96 - ((cyc - 0.58) / 0.16) * 0.60;
+    if (cyc < 0.88) return 0.36;
+    return 0.36 + ((cyc - 0.88) / 0.12) * 0.60;
+  });
+
+  // 5. Render nuvola 3D scolpita di Slitta (con lucine natalizie!) + Babbo Natale + Rudolph articolato!
   for (let i = 0; i < Q.N; i++) {
     let lx = Q.px[i], ly = Q.py[i], lz = Q.pz[i];
     let nx = Q.nx[i], ny = Q.ny[i], nz = Q.nz[i];
     const grp = Q.group[i];
-    const isSleighGroup = (grp === 0 || grp === 1 || grp === 2 || grp === 3 || grp === 10 || grp === 11 || grp === 13 || grp === 14);
 
-    if (grp === 11) {
-      // Gambe di Babbo Natale: si raddrizzano verticali sul pianale quando si alza in piedi nella slitta!
-      const s = acts.standAmt;
-      const yFromFloor = Math.max(0, ly - 0.22);
-      ly = 0.22 + yFromFloor * (1 + s * 1.45);
-      lx = lx * (1 - s * 0.72) + (-0.32) * (s * 0.72);
-    } else if (grp === 1 || grp === 14) {
-      // Busto e braccio sinistro (sulle briglie) di Babbo Natale: si alzano con lui e accompagnano i lanci/saluto!
+    if (grp === 1 || grp === 14) {
       if (Math.abs(santaBodyYaw) > 0.001) {
         const dx = lx - SANTA_BODY_PIVOT[0], dz = lz - SANTA_BODY_PIVOT[2];
         lx = SANTA_BODY_PIVOT[0] + dx * cSB - dz * sSB;
@@ -2392,12 +2186,9 @@ function frame(Q, t, yawUser) {
         nz = nx * sSB + nz * cSB;
         nx = tnx;
       }
-      ly += standLift + laughShiftY * 0.65;
     } else if (grp === 10 || grp === 2 || grp === 13) {
-      // Testa, barba, cappello, pom-pom e occhi di Babbo Natale: si alzano con lui e si girano per "OH! OH! OH!"
-      let tx = lx, ty = ly + standLift, tz = lz;
+      let tx = lx, ty = ly, tz = lz;
       if (grp === 2) { ty += pomBobY; tx += pomBobY * 0.45; }
-      else { ty += laughShiftY; }
       if (Math.abs(santaHeadYaw) > 0.001) {
         const dx = tx - SANTA_HEAD_PIVOT[0], dz = tz - SANTA_HEAD_PIVOT[2];
         lx = SANTA_HEAD_PIVOT[0] + dx * cSH - dz * sSH;
@@ -2410,22 +2201,19 @@ function frame(Q, t, yawUser) {
         lx = tx; ly = ty; lz = tz;
       }
     } else if (grp === 3) {
-      // Braccio destro di Babbo Natale: lancia regali dx/sx -> riposa sulla slitta -> saluta in OH! OH! OH!
       const dx = lx - SANTA_SHOULDER[0], dy = ly - SANTA_SHOULDER[1];
       lx = SANTA_SHOULDER[0] + dx * cw - dy * sw;
-      ly = SANTA_SHOULDER[1] + dx * sw + dy * cw + standLift + laughShiftY * 0.5;
+      ly = SANTA_SHOULDER[1] + dx * sw + dy * cw;
       const tnx = nx * cw - ny * sw;
       ny = nx * sw + ny * cw;
       nx = tnx;
     } else if (grp === 4) {
-      // Corpo di Rudolph: salto verticale + beccheggio elastico nei saltelli consecutivi!
       const [bx, by] = xformRudBody(lx, ly);
       lx = bx; ly = by;
       const tnx = nx * cRP - ny * sRP;
       ny = nx * sRP + ny * cRP;
       nx = tnx;
     } else if (grp === 15) {
-      // Collo + collare + campanellini articolati di Rudolph!
       const dx = lx - RUD_NECK_PIVOT[0], dy = ly - RUD_NECK_PIVOT[1];
       const ux = RUD_NECK_PIVOT[0] + dx * cNP - dy * sNP;
       const uy = RUD_NECK_PIVOT[1] + dx * sNP + dy * cNP;
@@ -2436,14 +2224,12 @@ function frame(Q, t, yawUser) {
       ny = nx * sTot + ny * cTot;
       nx = tnx;
     } else if (grp === 16) {
-      // Codina bianca articolata di Rudolph (scodinzola ad ogni saltello!)
       const dx = lx - RUD_TAIL_PIVOT[0], dy = ly - RUD_TAIL_PIVOT[1];
       const ux = RUD_TAIL_PIVOT[0] + dx * cTW - dy * sTW;
       const uy = RUD_TAIL_PIVOT[1] + dx * sTW + dy * cTW;
       const [bx, by] = xformRudBody(ux, uy);
       lx = bx; ly = by;
     } else if (grp === 5 || grp === 12) {
-      // Testa, corna, naso e occhi di Rudolph (montati gerarchicamente in cima al collo articolato!)
       const [rx, ry, rz] = xformRudHead(lx, ly, lz);
       lx = rx; ly = ry; lz = rz;
       const tnx1 = nx * chN - ny * shN;
@@ -2452,7 +2238,6 @@ function frame(Q, t, yawUser) {
       const tnz2 = tnx1 * sRH + nz * cRH;
       nx = tnx2; ny = tny1; nz = tnz2;
     } else if (grp >= 20 && grp <= 31) {
-      // 4 zampe con articolazioni gerarchiche a 3 segmenti (coscia/spalla -> ginocchio/garretto -> stinco -> caviglia/zoccolo!)
       const seg = legSegFK[grp - 20];
       const dx = lx - seg.rx, dy = ly - seg.ry;
       const sx = seg.tx + dx * seg.c - dy * seg.s;
@@ -2466,29 +2251,24 @@ function frame(Q, t, yawUser) {
       nx = tnx;
     }
 
-    // Applica la sbandata elastica della slitta a slitta + sacco + Babbo Natale!
-    if (isSleighGroup && hasSleighSway) {
-      const [sx, sy, sz] = xformSleigh(lx, ly, lz);
-      lx = sx; ly = sy; lz = sz;
-      const [snx, sny, snz] = xformSleighNorm(nx, ny, nz);
-      nx = snx; ny = sny; nz = snz;
-    }
-
-    // Applica pitch + yaw + camera tilt a posizione e normale
-    const px = lx * cp - (ly - PIVOT_Y) * sp + mot.tx;
-    const py = lx * sp + (ly - PIVOT_Y) * cp + PIVOT_Y + mot.ty;
-    const pz = lz + mot.tz;
+    // Applica bankRoll + pitch + yaw + camera tilt a posizione e normale
+    const dy0 = ly - PIVOT_Y;
+    const by = dy0 * cBk - lz * sBk, bz = dy0 * sBk + lz * cBk;
+    const px = lx * cp - by * sp + mot.tx;
+    const py = lx * sp + by * cp + PIVOT_Y + mot.ty;
+    const pz = bz + mot.tz;
     const xr = px * ca - pz * sa, zr = px * sa + pz * ca;
     const dy = py - PIVOT_Y;
     const yc = dy * CT + zr * ST, zc = -dy * ST + zr * CT;
 
-    const pnx = nx * cp - ny * sp, pny = nx * sp + ny * cp;
-    const nxr = pnx * ca - nz * sa, nzr = pnx * sa + nz * ca;
+    const bny = ny * cBk - nz * sBk, bnz = ny * sBk + nz * cBk;
+    const pnx = nx * cp - bny * sp, pny = nx * sp + bny * cp;
+    const nxr = pnx * ca - bnz * sa, nzr = pnx * sa + bnz * ca;
     const nyc = pny * CT + nzr * ST, nzc = -pny * ST + nzr * CT;
 
     const mat = Q.mat[i];
     if ((grp === 12 || grp === 13) && nzc < -0.15) continue;
-    if (mat !== 3 && mat !== 5 && nzc < -0.45) continue;
+    if (mat !== 3 && mat !== 5 && mat !== 8 && nzc < -0.45) continue;
 
     const persp = D_CAM / Math.max(0.45, D_CAM - zc);
     const c = Math.round(COLS / 2 + xr * persp * SCALE_X);
@@ -2496,7 +2276,7 @@ function frame(Q, t, yawUser) {
     if (c < 1 || c >= COLS - 1 || r < 1 || r >= ROWS - 1) continue;
 
     const ci = r * COLS + c;
-    const zBias = (mat === 3) ? 0.048 : (grp === 12 || grp === 13) ? 0.048 : (mat === 5 || mat === 6) ? 0.022 : (mat === 2) ? 0.012 : 0;
+    const zBias = (mat === 3 || mat === 8) ? 0.048 : (grp === 12 || grp === 13) ? 0.048 : (mat === 5 || mat === 6) ? 0.022 : (mat === 2) ? 0.012 : 0;
     const zt = zc + zBias;
     if (zt <= zbuf[ci]) continue;
     zbuf[ci] = zt;
@@ -2513,52 +2293,66 @@ function frame(Q, t, yawUser) {
     else if (mat === 6) { br = goldC[0]; bg = goldC[1]; bb = goldC[2]; }
     else                { br = Q.r[i];   bg = Q.g[i];   bb = Q.b[i]; }
 
-    // Riflesso caldo del naso rosso di Rudolph sul suo muso/corna!
+    // Riflesso caldo del naso-faro rosso di Rudolph sul suo muso/corna!
     if (grp === 5 && mat !== 3 && mat !== 5) {
       const distNose = Math.hypot(lx - noseLocX, ly - noseLocY, lz - noseLocZ);
-      if (distNose < 0.16) {
-        const glowF = ((1 - distNose / 0.16) ** 1.6) * 0.42 * nosePulse;
+      if (distNose < 0.18) {
+        const glowF = ((1 - distNose / 0.18) ** 1.5) * 0.46 * nosePulse;
         br = Math.min(1, br + noseC[0] * glowF);
         bg = Math.min(1, bg + noseC[1] * glowF);
         bb = Math.min(1, bb + noseC[2] * glowF);
       }
     }
+    // Riflesso caldo d'oro della Stella 3D di Babbo sul suo viso, barba, giacca e slitta nell'Animazione 2!
+    if (a2 > 0.05 && mat !== 5 && mat !== 8 && (grp <= 3 || grp === 10 || grp === 14)) {
+      const distStar = Math.hypot(lx - starLoc[0], ly - starLoc[1], lz - starLoc[2]);
+      if (distStar < 0.48) {
+        const sg = ((1 - distStar / 0.48) ** 1.6) * 0.44 * a2;
+        br = Math.min(1, br + goldC[0] * sg);
+        bg = Math.min(1, bg + goldC[1] * sg);
+        bb = Math.min(1, bb + goldC[2] * sg * 0.65);
+      }
+    }
 
     let code, k = 0.36 + 0.70 * shade;
-    if (grp === 12) {
-      // Occhi vispi e aperti di Rudolph ('@' / 'o')
+    if (mat === 8) {
+      // Lucine natalizie a 4 circuiti drappeggiate lungo la slitta (stesso scintillio di index.html!)
+      const cir = Math.floor(Q.ph[i]) % 4;
+      const tw = 0.82 + 0.22 * Math.sin(t * 5.8 + Q.ph[i] * 7);
+      const lvl = Math.min(1.25, sleighCircuits[cir] * tw + a2 * 0.20);
+      code = lvl > 0.90 ? 64 : lvl > 0.65 ? 42 : lvl > 0.42 ? 79 : 111; // @ * O o
+      const hot = Math.max(0, lvl - 0.60) * 1.25;
+      br = Math.min(1, br * Math.max(0.60, lvl) + hot * 0.34);
+      bg = Math.min(1, bg * Math.max(0.58, lvl) + hot * 0.36);
+      bb = Math.min(1, bb * Math.max(0.45, lvl) + hot * 0.55);
+      k = 1.0;
+    } else if (grp === 12) {
       if (Math.abs(Q.ph[i]) > 0.55) continue;
-      code = Math.abs(Q.ph[i]) < 0.2 ? 64 : 111; // @ / o
+      code = Math.abs(Q.ph[i]) < 0.2 ? 64 : 111;
       br = 0.18; bg = 0.18; bb = 0.26; k = 1.0;
     } else if (grp === 13) {
-      // Occhi espressivi di Babbo Natale ('@' / 'o')
       if (Math.abs(Q.ph[i]) > 0.55) continue;
-      code = Math.abs(Q.ph[i]) < 0.2 ? 64 : 111; // @ / o
+      code = Math.abs(Q.ph[i]) < 0.2 ? 64 : 111;
       br = 0.20; bg = 0.22; bb = 0.32; k = 1.0;
     } else if (mat === 3) {
-      // Naso rosso super luminoso!
       const core = Math.max(0, nzc);
-      code = (core > 0.45 || nosePulse > 1.0) ? 64 : 42; // @ *
-      const wh = Math.min(0.68, core * 0.48 + Math.max(0, nosePulse - 0.85) * 0.7);
-      br = Math.min(1, (br * (1 - wh) + wh) * Math.min(1.2, nosePulse));
-      bg = Math.min(1, (bg * (1 - wh) + wh * 0.72) * Math.min(1.1, nosePulse));
-      bb = Math.min(1, (bb * (1 - wh) + wh * 0.72) * Math.min(1.1, nosePulse));
+      code = (core > 0.45 || nosePulse > 1.0) ? 64 : 42;
+      const wh = Math.min(0.72, core * 0.48 + Math.max(0, nosePulse - 0.85) * 0.72);
+      br = Math.min(1, (br * (1 - wh) + wh) * Math.min(1.22, nosePulse));
+      bg = Math.min(1, (bg * (1 - wh) + wh * 0.74) * Math.min(1.12, nosePulse));
+      bb = Math.min(1, (bb * (1 - wh) + wh * 0.74) * Math.min(1.12, nosePulse));
       k = 1.0;
     } else if (mat === 6) {
-      // Campanellini dorati scintillanti sul collare
       const tw = 0.75 + 0.35 * Math.sin(t * 8.5 + Q.ph[i] * 5);
       code = tw > 0.95 ? 42 : 64;
       k = Math.min(1.15, (0.72 + 0.35 * shade) * tw);
     } else if (mat === 5 || mat === 7) {
-      // Occhi (mat=5) / cintura, stivali, zoccoli (mat=7)
-      code = shade > 0.65 ? 35 : 111; // # o
+      code = shade > 0.65 ? 35 : 111;
       k = mat === 5 ? (0.45 + 0.35 * shade) : (0.62 + 0.42 * shade);
     } else if (mat === 4) {
-      // Barba bianca / pelliccia soffice
       code = shade > 0.78 ? 64 : shade > 0.55 ? 35 : shade > 0.36 ? 42 : 43;
       k = 0.58 + 0.48 * shade;
     } else if (mat === 2) {
-      // Oro lucido (pattini, finiture, fibbia)
       code = shade > 0.82 ? 64 : shade > 0.60 ? 35 : shade > 0.40 ? 61 : 45;
       k = 0.56 + 0.54 * shade;
     } else {
@@ -2568,12 +2362,12 @@ function frame(Q, t, yawUser) {
     setCell(ci, code, Math.min(1, br * k), Math.min(1, bg * k), Math.min(1, bb * k));
   }
 
-  // 6. Doppie briglie dorate curve dalla mano sinistra di Babbo (sale quando si alza!) al collare/muso di Rudolph!
+  // 6. Doppie briglie dorate curve dalla mano sinistra di Babbo al collare/muso di Rudolph!
   const drawRein = (a3, b3) => {
     const steps = 38;
     for (let k = 0; k <= steps; k++) {
       const u = k / steps;
-      const sag = -0.040 * Math.sin(u * Math.PI) + 0.007 * Math.sin(gentlePh + u * 4) * Math.sin(u * Math.PI);
+      const sag = -0.040 * Math.sin(u * Math.PI) + 0.007 * Math.sin(skyPh + u * 4) * Math.sin(u * Math.PI);
       const lx = a3[0] + (b3[0] - a3[0]) * u;
       const ly = a3[1] + (b3[1] - a3[1]) * u + sag;
       const lz = a3[2] + (b3[2] - a3[2]) * u;
@@ -2590,21 +2384,23 @@ function frame(Q, t, yawUser) {
   };
   const rudCheekL = xformRudHead(0.545, 0.552,  0.045);
   const rudCheekR = xformRudHead(0.545, 0.552, -0.045);
-  drawRein(xformSleigh(-0.125, 0.440 + standLift,  0.045), rudCheekL);
-  drawRein(xformSleigh(-0.125, 0.440 + standLift, -0.050), rudCheekR);
+  drawRein([-0.125, 0.440,  0.045], rudCheekL);
+  drawRein([-0.125, 0.440, -0.050], rudCheekR);
   const colDx = 0.450 - RUD_NECK_PIVOT[0], colDy = 0.445 - RUD_NECK_PIVOT[1];
   const [colX, colY] = xformRudBody(
     RUD_NECK_PIVOT[0] + colDx * cNP - colDy * sNP,
     RUD_NECK_PIVOT[1] + colDx * sNP + colDy * cNP
   );
-  drawRein(xformSleigh(-0.085, 0.305,  0.115), [colX, colY,  0.056]);
-  drawRein(xformSleigh(-0.085, 0.305, -0.115), [colX, colY, -0.056]);
+  drawRein([-0.085, 0.305,  0.115], [colX, colY,  0.056]);
+  drawRein([-0.085, 0.305, -0.115], [colX, colY, -0.056]);
 
-  // 6b. Pacchi regalo 3D lanciati da Babbo Natale in piedi alternativamente a destra e a sinistra!
-  drawThrownGifts(Q, acts, t, projectLocal, xformSleigh, ca, sa, cp, sp, cw, sw, standLift);
+  // 6b. ANIMAZIONE 1: Doppia Spirale Dorata 3D avvolgente + Cascata di Regali Luminosi a Paracadute di Stelle!
+  drawMagicFlightSpirals(a1, t, projectLocal);
+  drawStarfallGifts(Q, acts, t, projectLocal, ca, sa, cp, sp);
 
-  // 6c. Effetto natalizio magico 3D sotto le zampe di Rudolph (cuscino d'aria luminoso + anelli natalizi in prospettiva 3D!)
-  drawRudolphAirJumpFX(acts, t, airPadGlow, projectLocal);
+  // 6c. ANIMAZIONE 2: Stella di Natale 3D sfaccettata di Babbo + Fascio-Faro di Rudolph + Corona Orbitale 3D di Neve!
+  drawSantaMagicStar3D(Q, starLoc, a2, t, projectLocal, ca, sa, cp, sp);
+  drawBeaconAndSnowHalo([noseLocX, noseLocY, noseLocZ], a2, t, projectLocal);
 
   // 7. Bagliore volumetrico e raggi magici attorno al naso rosso di Rudolph!
   const nosePr = projectLocal(noseLocX, noseLocY, noseLocZ);
@@ -2615,7 +2411,7 @@ function frame(Q, t, yawUser) {
       [ 1, -1, "/", 3], [-1, -1, "\\", 2],
       [ 1,  1, "\\", 3], [-1,  1, "/", 2]
     ];
-    const rBoost = 0.85 + 0.45 * magicBurst + (t < cheerBoostUntil || acts.greetTurn > 0.25 ? 0.35 : 0);
+    const rBoost = 0.88 + 0.42 * magicBurst + a2 * 0.55 + (t < cheerBoostUntil ? 0.35 : 0);
     for (const [dx, dy, ch, baseL] of rays) {
       const L = Math.max(1, Math.round(baseL * rBoost));
       for (let j = 2; j < 2 + L; j++) {
@@ -2665,12 +2461,6 @@ function frame(Q, t, yawUser) {
 
   // 9. Fuochi d'artificio ASCII
   drawBursts(t);
-
-  // 9b. Scritte 3D "OH!" una dopo l'altra che rimangono indietro nel cielo mentre Babbo e Rudolph si girano a salutare!
-  if (acts.greetAge >= 0) {
-    const santaHeadPr = projectLocal(SANTA_HEAD_PIVOT[0], 0.61 + standLift + laughShiftY, 0.0);
-    drawTrailingOhWords(santaHeadPr, acts, t);
-  }
 
   // 10. Scritta 3D "Buon Natale" (identica a index.html, accesa da Babbo e Rudolph!)
   drawCursiveSign(SIGN, t);
@@ -2921,7 +2711,7 @@ function togglePause() {
   btnPause.textContent = paused ? "[>]" : "[||]";
 }
 function replayScene() {
-  t = 0; userYaw = 0; userTilt = 0; manualGreetStart = -999; bursts.length = 0;
+  t = 0; userYaw = 0; userTilt = 0; manualBeaconStart = -999; bursts.length = 0;
   if (paused) togglePause();
 }
 function savePng() {
@@ -2940,8 +2730,7 @@ btnPause.addEventListener("click", togglePause);
 document.getElementById("btnReplay").addEventListener("click", replayScene);
 document.getElementById("btnFire").addEventListener("click", () => {
   cheerBoostUntil = t + 2.6;
-  const curA = computeSceneActs(t);
-  if (t >= T_SETTLE && !curA.greetActive && !curA.throwActive) manualGreetStart = t;
+  if (t >= T_SETTLE && computeSceneActs(t).anim2Blend < 0.2) manualBeaconStart = t;
   spawnBurst(Math.round(COLS * (0.20 + Math.random() * 0.60)), Math.round(ROWS * (0.14 + Math.random() * 0.24)));
 });
 document.getElementById("btnSaveQuick").addEventListener("click", savePng);
@@ -2964,7 +2753,7 @@ addEventListener("keydown", e => {
   if (e.code === "KeyS")   savePng();
   if (e.code === "KeyC")   btnStudio.click();
   if (e.code === "KeyH")   document.getElementById("btnHide").click();
-  if (e.code === "KeyF")   { cheerBoostUntil = t + 2.6; const curA = computeSceneActs(t); if (t >= T_SETTLE && !curA.greetActive && !curA.throwActive) manualGreetStart = t; spawnBurst(Math.round(COLS * (0.20 + Math.random() * 0.60)), Math.round(ROWS * (0.14 + Math.random() * 0.24))); }
+  if (e.code === "KeyF")   { cheerBoostUntil = t + 2.6; if (t >= T_SETTLE && computeSceneActs(t).anim2Blend < 0.2) manualBeaconStart = t; spawnBurst(Math.round(COLS * (0.20 + Math.random() * 0.60)), Math.round(ROWS * (0.14 + Math.random() * 0.24))); }
   if (e.code === "Escape") { studioPanel.classList.remove("open"); btnStudio.classList.remove("active"); }
 });
 
@@ -2991,8 +2780,7 @@ canvas.addEventListener("pointerup", e => {
     const col = Math.round(((e.clientX - rect.left) / rect.width) * COLS);
     const row = Math.round(((e.clientY - rect.top) / rect.height) * ROWS);
     cheerBoostUntil = t + 2.6;
-    const curA = computeSceneActs(t);
-    if (t >= T_SETTLE && !curA.greetActive && !curA.throwActive) manualGreetStart = t;
+    if (t >= T_SETTLE && computeSceneActs(t).anim2Blend < 0.2) manualBeaconStart = t;
     spawnBurst(Math.max(8, Math.min(COLS - 8, col)), Math.max(6, Math.min(ROWS - 12, row)));
   }
   dragging = false;
