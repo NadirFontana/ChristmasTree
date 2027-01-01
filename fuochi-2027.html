@@ -818,17 +818,10 @@ function buildLandscape(colsN, rowsN, horR) {
   return { mtnCells, bridgeCells, bridgeLights };
 }
 
-// ---- Sistema Pirotecnico Hanabi 3D (fusione completa di tutti e 6 i video di riferimento!) ----
-// Tipi di conchiglie pirotecniche 3D nel loop da 28s dopo il countdown:
-//   "grand_kamuro"       : grande crisantemo dorato + 6 peonie multicolori interne + pioggia d'oro kamuro (Video 1, 2, 3)
-//   "water_fan"          : Suichuu Hanabi — cupola semicircolare bianco-argento/ghiaccio a filo lago (Video 4!)
-//   "senrin_cloud"       : Senrin — cascata di 20 mini-peonie multicolori su tutto il cielo (Video 4 & 6!)
-//   "cobalt_storm"       : cortina scintillante blu cobalto elettrico che illumina montagne e lago (Video 5!)
-//   "halo_ring"          : anello cavo luminoso bianco-lavanda con aureola scintillante (Video 5!)
-//   "sapphire"           : doppio anello stellato blu zaffiro e ghiaccio (Video 2)
-//   "peony"              : sfera brillante monocolore / bicolore con coda scia (Video 2)
-//   "gold_strobe_finale" : muro panoramico di broccato d'oro -> scintille strobo bianche -> braci rubino-magenta (Video 6 & 5!)
-//   "willow"             : salice piangente argento-oro ad archi lunghi (Video 1 & 2)
+// ---- Sistema Pirotecnico Hanabi 3D (8 coreografie radicalmente distinte, sky-filling & pioggia fisicamente continua!) ----
+// Ogni raggio usa la dinamica esatta con attrito aerodinamico + velocita' terminale:
+//   p(t) = v0 * (1 - e^-kt)/k - (g/k) * (t - (1 - e^-kt)/k)
+// Cosi' la pioggia d'oro / braci e' letteralmente la continuazione naturale dei raggi esplosi prima (zero rettangoli tagliati!).
 const HANABI_PALETTES = [
   [1.00, 0.28, 0.56], // magenta rosa
   [0.24, 0.88, 1.00], // ciano elettrico
@@ -838,369 +831,531 @@ const HANABI_PALETTES = [
   [1.00, 0.84, 0.34]  // oro champagne
 ];
 
+function evalRayPos(ry, ta, sc) {
+  const k = ry.drag;
+  const e = Math.exp(-k * ta);
+  const u = (1 - e) / k;
+  let lx = ry.dx * u;
+  let ly = ry.dy * u - (ry.grav / k) * (ta - u);
+  let lz = ry.dz * u;
+  if (ry.swirl) {
+    const ang = ry.swirl * ta * Math.exp(-0.50 * ta);
+    const ca = Math.cos(ang), sa = Math.sin(ang);
+    const nx = lx * ca - ly * sa;
+    const ny = lx * sa + ly * ca;
+    lx = nx; ly = ny;
+  }
+  return [lx * sc, ly * sc, lz * sc];
+}
+
 function createShellRays(kind, seed, customCol) {
   const R = rng(seed);
   const rays = [];
   const subBlooms = [];
-  const rainDrops = [];
   const strobes = [];
+  const splits = [];
 
   if (kind === "grand_kamuro") {
-    const N = 220;
+    // Gran Crisantemo Imperiale: 230 raggi dorati che si curvano e piovono in modo continuo fino al lago!
+    const N = 230;
     for (let i = 0; i < N; i++) {
       const y = 1 - (i / (N - 1)) * 2;
       const rad = Math.sqrt(Math.max(0, 1 - y * y));
       const theta = i * 2.3999632 + (R() - 0.5) * 0.20;
-      const spd = 0.86 + 0.34 * R();
+      const spd = 0.82 + 0.38 * R();
+      const longWeep = i % 2 === 0;
       rays.push({
         dx: Math.cos(theta) * rad * spd,
-        dy: y * spd,
+        dy: y * spd + 0.08,
         dz: Math.sin(theta) * rad * spd,
-        col: i % 4 === 0 ? [1.00, 0.97, 0.88] : null,
+        col: i % 5 === 0 ? [1.00, 0.98, 0.90] : null,
+        colLate: longWeep ? [1.00, 0.66, 0.22] : [0.95, 0.52, 0.16],
         twPh: R() * TAU,
-        drag: 1.48 + 0.32 * R(),
-        grav: 0.16 + 0.06 * R(),
-        life: 3.30 + 0.75 * R(),
-        tailSteps: 14
+        drag: 1.48 + 0.30 * R(),
+        grav: longWeep ? (0.25 + 0.09 * R()) : (0.18 + 0.06 * R()),
+        life: longWeep ? (5.80 + 2.50 * R()) : (3.60 + 1.10 * R()),
+        tailSteps: longWeep ? 21 : 13,
+        weeping: longWeep
       });
     }
+    // 6 peonie gioiello annidate nel cuore del crisantemo
     const subCenters = [
-      [-0.24,  0.14,  0.10], [ 0.22,  0.16, -0.08],
-      [-0.16, -0.14,  0.14], [ 0.20, -0.12,  0.10],
-      [ 0.00,  0.22, -0.14], [ 0.02, -0.04,  0.20]
+      [-0.22,  0.14,  0.10], [ 0.22,  0.15, -0.08],
+      [-0.16, -0.14,  0.14], [ 0.18, -0.12,  0.10],
+      [ 0.00,  0.20, -0.14], [ 0.02, -0.04,  0.20]
     ];
     for (let s = 0; s < subCenters.length; s++) {
-      const sc = subCenters[s];
+      const scC = subCenters[s];
       const scol = HANABI_PALETTES[s % HANABI_PALETTES.length];
       const sRays = [];
-      for (let j = 0; j < 44; j++) {
-        const y = 1 - (j / 43) * 2;
+      for (let j = 0; j < 40; j++) {
+        const y = 1 - (j / 39) * 2;
         const rad = Math.sqrt(Math.max(0, 1 - y * y));
         const th = j * 2.3999632 + (R() - 0.5) * 0.22;
-        const spd = 0.30 + 0.16 * R();
+        const spd = 0.28 + 0.15 * R();
         sRays.push({ dx: Math.cos(th) * rad * spd, dy: y * spd, dz: Math.sin(th) * rad * spd, twPh: R() * TAU });
       }
-      subBlooms.push({ ox: sc[0], oy: sc[1], oz: sc[2], delay: 0.16 + s * 0.08, col: scol, life: 2.35, rays: sRays });
+      subBlooms.push({ ox: scC[0], oy: scC[1], oz: scC[2], delay: 0.14 + s * 0.08, col: scol, life: 2.35, rays: sRays });
     }
-    for (let i = 0; i < 145; i++) {
-      const ang = R() * TAU;
-      const rad = Math.sqrt(R()) * 0.94;
-      rainDrops.push({
-        ox: Math.cos(ang) * rad,
-        oy: 0.14 + Math.sin(ang) * rad * 0.55,
-        oz: (R() - 0.5) * 0.55,
-        vy: -0.18 - 0.16 * R(),
-        vx: Math.cos(ang) * rad * 0.10,
-        delay: 1.45 + R() * 1.15,
-        life: 3.55 + R() * 1.20,
-        twPh: R() * TAU,
-        col: R() < 0.30 ? [0.98, 0.96, 0.90] : null
+    // Scintille dorate agganciate direttamente alle code dei raggi reali del crisantemo!
+    for (let i = 0; i < 65; i++) {
+      const pIdx = Math.floor(R() * N);
+      strobes.push({
+        parentIdx: pIdx,
+        delay: 1.50 + R() * 2.40,
+        life: 1.90 + R() * 1.10,
+        freq: 12 + R() * 10,
+        ph: R() * TAU,
+        fall: 0.14 + 0.06 * R(),
+        col: R() < 0.40 ? [1.00, 0.96, 0.80] : [1.00, 0.78, 0.34]
       });
     }
   } else if (kind === "water_fan") {
-    // Suichuu Hanabi (Video 4 t=0.94..4.33s!): fittissima cupola semicircolare bianco-argento -> blu ghiaccio a filo lago!
-    const N = 260;
+    // Suichuu Hanabi a filo lago (BASSO!): fittissima cupola semicircolare bianco-ghiaccio -> ciano -> zaffiro
+    const N = 220;
     for (let i = 0; i < N; i++) {
-      const elev = Math.asin(Math.pow(R(), 0.70)); // 0 .. PI/2 (solo emisfero superiore sopra l'acqua!)
-      const az = (R() - 0.5) * Math.PI * 1.04;
-      const spd = 0.68 + 0.42 * R();
+      const elev = Math.asin(Math.pow(R(), 0.72));
+      const az = (R() - 0.5) * Math.PI * 1.06;
+      const spd = 0.62 + 0.46 * R();
       const cosE = Math.cos(elev);
       rays.push({
-        dx: Math.sin(az) * cosE * spd * 1.38,
-        dy: Math.sin(elev) * spd * 1.02 + 0.03,
+        dx: Math.sin(az) * cosE * spd * 1.48,
+        dy: Math.sin(elev) * spd * 0.96 + 0.04,
         dz: Math.cos(az) * cosE * spd * 0.30,
-        col: i % 2 === 0 ? [0.98, 0.99, 1.00] : [0.70, 0.86, 1.00],
-        colLate: [0.42, 0.64, 1.00],
+        col: i % 2 === 0 ? [0.98, 0.99, 1.00] : [0.52, 0.90, 1.00],
+        colLate: [0.22, 0.54, 1.00],
         twPh: R() * TAU,
-        drag: 1.85 + 0.28 * R(),
-        grav: 0.08,
-        life: 3.25 + 0.65 * R(),
-        tailSteps: 14
+        drag: 1.75 + 0.30 * R(),
+        grav: 0.14,
+        life: 3.10 + 0.85 * R(),
+        tailSteps: 13
       });
     }
   } else if (kind === "senrin_cloud") {
-    // Senrin Thousand-Flower Bouquet (Video 4 t=6.02s & Video 6 t=2.23s!): 24 mini-peonie multicolori a raffica panoramica!
-    const M = 24;
+    // Senrin Mille Fiori: sciame di 16 mini-peonie multicolori a raffica (3 cluster = 48 fiori su tutto il cielo!)
+    const M = 16;
     for (let s = 0; s < M; s++) {
-      const ox = (R() - 0.5) * 1.95;
-      const oy = (R() - 0.5) * 0.54;
-      const oz = (R() - 0.5) * 0.40;
-      const scol = HANABI_PALETTES[s % HANABI_PALETTES.length];
+      const ang = R() * TAU;
+      const dist = 0.12 + 0.72 * Math.sqrt(R());
+      const ox = Math.cos(ang) * dist * 1.25;
+      const oy = Math.sin(ang) * dist * 0.68;
+      const oz = (R() - 0.5) * 0.42;
+      const scol = HANABI_PALETTES[(s + Math.floor(seed)) % HANABI_PALETTES.length];
       const sRays = [];
-      for (let j = 0; j < 34; j++) {
-        const y = 1 - (j / 33) * 2;
+      for (let j = 0; j < 32; j++) {
+        const y = 1 - (j / 31) * 2;
         const rad = Math.sqrt(Math.max(0, 1 - y * y));
-        const th = j * 2.3999632 + (R() - 0.5) * 0.26;
-        const spd = 0.25 + 0.16 * R();
+        const th = j * 2.3999632 + (R() - 0.5) * 0.28;
+        const spd = 0.24 + 0.16 * R();
         sRays.push({ dx: Math.cos(th) * rad * spd, dy: y * spd, dz: Math.sin(th) * rad * spd, twPh: R() * TAU });
       }
-      subBlooms.push({ ox, oy, oz, delay: 0.04 + R() * 1.35, col: scol, life: 2.50, rays: sRays });
+      subBlooms.push({ ox, oy, oz, delay: 0.04 + R() * 1.45, col: scol, life: 2.40 + 0.45 * R(), rays: sRays });
     }
-  } else if (kind === "cobalt_storm") {
-    // Cortina blu cobalto elettrico & scintille zaffiro su tutto il cielo (Video 5 t=15.26s!)
-    const N = 220;
-    for (let i = 0; i < N; i++) {
-      const ang = R() * TAU;
-      const r2 = Math.sqrt(R());
-      const spd = 0.38 + 1.05 * r2;
+  } else if (kind === "saturn_ring") {
+    // Anello di Saturno 3D inclinato + nucleo brillante + anello esterno elettrico (inconfondibile!)
+    const tiltX = (seed % 2 === 0 ? 0.52 : -0.46);
+    const tiltZ = (seed % 3 === 0 ? 0.34 : -0.30);
+    const cX = Math.cos(tiltX), sX = Math.sin(tiltX);
+    const cZ = Math.cos(tiltZ), sZ = Math.sin(tiltZ);
+    const ringCol = customCol || [0.24, 0.64, 1.00];
+    const coreCol = [1.00, 0.94, 0.78];
+
+    // 1. Anello equatoriale nitido e brillante
+    const NR = 110;
+    for (let i = 0; i < NR; i++) {
+      const a = (TAU * i) / NR + (R() - 0.5) * 0.03;
+      const spd = 1.05 + (R() - 0.5) * 0.08;
+      let vx = Math.cos(a) * spd;
+      let vy = (R() - 0.5) * 0.06;
+      let vz = Math.sin(a) * spd;
+      // Inclinazione 3D attorno a X poi Z
+      const y1 = vy * cX - vz * sX, z1 = vy * sX + vz * cX;
+      const x2 = vx * cZ - y1 * sZ, y2 = vx * sZ + y1 * cZ;
       rays.push({
-        dx: Math.cos(ang) * spd * 1.55,
-        dy: Math.sin(ang) * spd * 0.68,
-        dz: (R() - 0.5) * 0.55,
-        col: i % 4 === 0 ? [0.70, 0.90, 1.00] : [0.16, 0.44, 1.00],
+        dx: x2, dy: y2, dz: z1,
+        col: i % 3 === 0 ? [0.84, 0.95, 1.00] : ringCol,
+        colLate: [0.58, 0.38, 1.00],
         twPh: R() * TAU,
-        drag: 1.45 + 0.42 * R(),
-        grav: 0.10,
-        life: 3.30 + 0.75 * R(),
-        tailSteps: 12
-      });
-    }
-    for (let i = 0; i < 95; i++) {
-      strobes.push({
-        ox: (R() - 0.5) * 2.05,
-        oy: (R() - 0.5) * 0.60,
-        oz: (R() - 0.5) * 0.45,
-        delay: 0.35 + R() * 1.75,
-        life: 1.80 + R() * 0.75,
-        freq: 14 + R() * 12,
-        ph: R() * TAU,
-        col: R() < 0.35 ? [0.86, 0.96, 1.00] : [0.22, 0.56, 1.00]
-      });
-    }
-  } else if (kind === "halo_ring") {
-    const N = 112;
-    for (let i = 0; i < N; i++) {
-      const ang = (TAU * i) / N + (R() - 0.5) * 0.04;
-      const spd = 0.76 + (R() - 0.5) * 0.12;
-      rays.push({
-        dx: Math.cos(ang) * spd,
-        dy: Math.sin(ang) * spd * 0.92,
-        dz: (R() - 0.5) * 0.16,
-        col: i % 2 === 0 ? [0.97, 0.94, 1.00] : [0.82, 0.70, 1.00],
-        twPh: R() * TAU,
-        drag: 1.98,
-        grav: 0.06,
-        life: 2.75 + 0.40 * R(),
+        drag: 1.72,
+        grav: 0.08,
+        life: 3.10 + 0.55 * R(),
         tailSteps: 11
       });
     }
-    for (let i = 0; i < 28; i++) {
-      const ang = (TAU * i) / 28;
-      strobes.push({
-        ox: Math.cos(ang) * 0.62,
-        oy: Math.sin(ang) * 0.54,
-        oz: 0,
-        delay: 0.50 + (i % 4) * 0.08,
-        life: 2.05,
-        freq: 11,
-        ph: i * 0.9,
-        col: [0.94, 0.96, 1.00]
-      });
-    }
-  } else if (kind === "gold_strobe_finale") {
-    // Muro panoramico di broccato d'oro -> diamanti stroboscopici bianco-oro -> pioggia di braci rubino-magenta (Video 6 & 5!)
-    const N = 230;
-    for (let i = 0; i < N; i++) {
-      const xBand = (R() - 0.5) * 1.95;
-      const yBand = (R() - 0.5) * 0.44;
-      const ang = R() * TAU;
-      const spd = 0.34 + 0.56 * R();
+    // 2. Pianeta/nucleo sferico centrale piu' compatto
+    const NC = 54;
+    for (let i = 0; i < NC; i++) {
+      const y = 1 - (i / (NC - 1)) * 2;
+      const rad = Math.sqrt(Math.max(0, 1 - y * y));
+      const th = i * 2.3999632;
+      const spd = 0.38 + 0.06 * R();
       rays.push({
-        dx: xBand * 0.65 + Math.cos(ang) * spd,
-        dy: yBand * 0.42 + Math.sin(ang) * spd * 0.62 + 0.12,
-        dz: (R() - 0.5) * 0.45,
-        col: null,
-        colLate: [0.96, 0.22, 0.50],
+        dx: Math.cos(th) * rad * spd,
+        dy: y * spd,
+        dz: Math.sin(th) * rad * spd,
+        col: coreCol,
         twPh: R() * TAU,
-        drag: 1.18 + 0.28 * R(),
-        grav: 0.19 + 0.06 * R(),
-        life: 4.50 + 0.95 * R(),
-        tailSteps: 14
+        drag: 1.80,
+        grav: 0.08,
+        life: 2.75 + 0.40 * R(),
+        tailSteps: 9
       });
     }
-    for (let i = 0; i < 120; i++) {
+    // Scintille stroboscopiche ancorate lungo l'anello reale!
+    for (let i = 0; i < 36; i++) {
       strobes.push({
-        ox: (R() - 0.5) * 2.10,
-        oy: (R() - 0.5) * 0.56,
-        oz: (R() - 0.5) * 0.40,
-        delay: 1.15 + R() * 1.75,
-        life: 1.65 + R() * 0.70,
-        freq: 17 + R() * 13,
-        ph: R() * TAU,
-        col: [1.00, 0.97, 0.86]
+        parentIdx: Math.floor((i * NR) / 36),
+        delay: 0.55 + (i % 6) * 0.12,
+        life: 2.15,
+        freq: 15,
+        ph: i * 0.8,
+        fall: 0.06,
+        col: [0.86, 0.96, 1.00]
       });
     }
-    for (let i = 0; i < 110; i++) {
-      rainDrops.push({
-        ox: (R() - 0.5) * 2.05,
-        oy: 0.16 + (R() - 0.5) * 0.44,
-        oz: (R() - 0.5) * 0.45,
-        vy: -0.15 - 0.14 * R(),
-        vx: (R() - 0.5) * 0.08,
-        delay: 2.40 + R() * 1.15,
-        life: 2.95 + R() * 0.95,
+  } else if (kind === "tourbillon") {
+    // Vortice a spirale cobalto/lavanda con bracci curvi rotanti (basso sopra il ponte!)
+    const arms = 18;
+    const dir = (seed % 2 === 0) ? 1 : -1;
+    for (let i = 0; i < arms; i++) {
+      const a = (TAU * i) / arms + (R() - 0.5) * 0.08;
+      const spd = 0.86 + 0.24 * R();
+      rays.push({
+        dx: Math.cos(a) * spd,
+        dy: Math.sin(a) * spd,
+        dz: (R() - 0.5) * 0.24,
+        col: i % 2 === 0 ? [0.30, 0.72, 1.00] : [0.86, 0.94, 1.00],
+        colLate: [0.68, 0.46, 1.00],
         twPh: R() * TAU,
-        col: R() < 0.55 ? [0.98, 0.22, 0.52] : [0.78, 0.26, 0.90]
+        drag: 1.42,
+        grav: 0.10,
+        life: 2.95 + 0.55 * R(),
+        tailSteps: 16,
+        swirl: dir * (1.85 + 0.35 * R()),
+        thick: true
       });
     }
-  } else if (kind === "emerald_star") {
-    // Doppio crisantemo smeraldo & champagne con corona scintillante verde-oro!
-    for (let ring = 0; ring < 2; ring++) {
-      const N = ring === 0 ? 136 : 64;
-      const baseSpd = ring === 0 ? 0.90 : 0.45;
-      for (let i = 0; i < N; i++) {
-        const y = 1 - (i / (N - 1)) * 2;
-        const rad = Math.sqrt(Math.max(0, 1 - y * y));
-        const th = i * 2.3999632 + (R() - 0.5) * 0.16;
-        const spd = baseSpd * (0.90 + 0.18 * R());
+  } else if (kind === "bridge_fan") {
+    // Ventaglio a 7 getti dal ponte (BASSO!): fontane diagonali corallo-oro che si aprono a raggiera!
+    const jets = 7;
+    for (let j = 0; j < jets; j++) {
+      const u = (j / (jets - 1)) * 2 - 1; // -1 .. +1
+      const baseAng = u * 0.92;
+      const jCol = j % 2 === 0 ? [1.00, 0.82, 0.36] : [1.00, 0.44, 0.24];
+      for (let k = 0; k < 20; k++) {
+        const spreadA = baseAng + (R() - 0.5) * 0.11;
+        const spd = 0.55 + 0.65 * R();
         rays.push({
-          dx: Math.cos(th) * rad * spd,
-          dy: y * spd,
-          dz: Math.sin(th) * rad * spd,
-          col: ring === 0 ? [0.18, 0.94, 0.52] : [1.00, 0.94, 0.64],
-          colLate: [0.10, 0.72, 0.78],
+          dx: Math.sin(spreadA) * spd * 1.45,
+          dy: Math.cos(spreadA) * spd * 0.95 + 0.16,
+          dz: (R() - 0.5) * 0.22,
+          col: k % 4 === 0 ? [1.00, 0.96, 0.86] : jCol,
+          colLate: [1.00, 0.34, 0.22],
           twPh: R() * TAU,
-          drag: 1.62,
-          grav: 0.14,
-          life: 2.85 + 0.45 * R(),
-          tailSteps: 12
+          drag: 1.32 + 0.26 * R(),
+          grav: 0.32 + 0.08 * R(),
+          life: 2.40 + 0.85 * R(),
+          tailSteps: 14
         });
       }
     }
-    for (let i = 0; i < 48; i++) {
-      const ang = R() * TAU, rad = 0.25 + R() * 0.75;
-      strobes.push({
-        ox: Math.cos(ang) * rad,
-        oy: Math.sin(ang) * rad * 0.75,
-        oz: (R() - 0.5) * 0.35,
-        delay: 0.65 + R() * 1.15,
-        life: 1.50,
-        freq: 15 + R() * 10,
-        ph: R() * TAU,
-        col: [0.68, 1.00, 0.78]
-      });
-    }
-  } else if (kind === "sapphire") {
-    for (let ring = 0; ring < 2; ring++) {
-      const N = ring === 0 ? 128 : 68;
-      const baseSpd = ring === 0 ? 0.88 : 0.46;
-      for (let i = 0; i < N; i++) {
-        const y = 1 - (i / (N - 1)) * 2;
-        const rad = Math.sqrt(Math.max(0, 1 - y * y));
-        const th = i * 2.3999632 + (R() - 0.5) * 0.15;
-        const spd = baseSpd * (0.90 + 0.18 * R());
+  } else if (kind === "palm") {
+    // Palma / Cocco gigante: 16 fronde SPESSE e luminose ad arco ricadente (radicalmente diverso dalle sfere!)
+    const fronds = 16;
+    const mainC = customCol || [1.00, 0.54, 0.22];
+    for (let i = 0; i < fronds; i++) {
+      const elev = -0.25 + (i / (fronds - 1)) * 1.25 + (R() - 0.5) * 0.14;
+      const az = i * 2.3999632 + (R() - 0.5) * 0.18;
+      const spd = 0.98 + 0.26 * R();
+      const cE = Math.cos(elev);
+      // 3 filamenti stretti per ogni fronda cosi' la scia appare folta e spessa come una vera palma!
+      for (let f = 0; f < 3; f++) {
         rays.push({
-          dx: Math.cos(th) * rad * spd,
-          dy: y * spd,
-          dz: Math.sin(th) * rad * spd,
-          col: ring === 0 ? [0.34, 0.72, 1.00] : [0.82, 0.96, 1.00],
+          dx: Math.cos(az) * cE * spd + (R() - 0.5) * 0.05,
+          dy: Math.sin(elev) * spd + 0.24 + (R() - 0.5) * 0.05,
+          dz: Math.sin(az) * cE * spd * 0.65,
+          col: f === 0 ? [1.00, 0.96, 0.82] : mainC,
+          colLate: [0.96, 0.30, 0.16],
           twPh: R() * TAU,
-          drag: 1.70,
-          grav: 0.12,
-          life: 2.70 + 0.45 * R(),
-          tailSteps: 12
+          drag: 1.15 + 0.12 * R(),
+          grav: 0.34 + 0.06 * R(),
+          life: 3.80 + 0.95 * R(),
+          tailSteps: 20,
+          thick: f === 0,
+          weeping: true
         });
       }
+    }
+  } else if (kind === "cross_comet") {
+    // Comete diagonali incrociate che attraversano tutto il cielo da sinistra a destra e viceversa!
+    const dir = (seed % 2 === 0) ? 1 : -1;
+    const cometCol = customCol || [1.00, 0.94, 0.72];
+    for (let c = 0; c < 3; c++) {
+      const spd = 1.45 + c * 0.18;
+      const ang = (0.48 + c * 0.13);
+      for (let f = 0; f < 4; f++) {
+        rays.push({
+          dx: dir * Math.cos(ang) * spd + (R() - 0.5) * 0.06,
+          dy: Math.sin(ang) * spd + (R() - 0.5) * 0.06,
+          dz: (R() - 0.5) * 0.18,
+          col: f === 0 ? [1.00, 0.99, 0.94] : cometCol,
+          colLate: [1.00, 0.28, 0.62],
+          twPh: R() * TAU,
+          drag: 0.72 + 0.10 * R(),
+          grav: 0.26 + 0.05 * R(),
+          life: 3.45 + 0.65 * R(),
+          tailSteps: 24,
+          thick: f === 0
+        });
+      }
+    }
+  } else if (kind === "strobe_cascade") {
+    // Cascata Strobo: esplosione broccato oro -> lampi strobo diamanti lungo gli archi -> braci rubino-magenta che scendono continue!
+    const N = 135;
+    for (let i = 0; i < N; i++) {
+      const y = 1 - (i / (N - 1)) * 2;
+      const rad = Math.sqrt(Math.max(0, 1 - y * y));
+      const th = i * 2.3999632 + (R() - 0.5) * 0.22;
+      const spd = 0.72 + 0.42 * R();
+      const isRuby = i % 3 !== 0;
+      rays.push({
+        dx: Math.cos(th) * rad * spd * 1.15,
+        dy: y * spd * 0.88 + 0.16,
+        dz: Math.sin(th) * rad * spd * 0.60,
+        col: [1.00, 0.88, 0.78],
+        colLate: isRuby ? [1.00, 0.18, 0.52] : [0.78, 0.28, 1.00],
+        lateStart: 0.16,
+        twPh: R() * TAU,
+        drag: 1.24 + 0.26 * R(),
+        grav: 0.25 + 0.08 * R(),
+        life: 5.40 + 2.30 * R(),
+        tailSteps: 19,
+        weeping: true
+      });
+    }
+    // Diamanti strobo bianchi ancorati direttamente sui raggi reali della cascata (mai scatole galleggianti!)
+    for (let i = 0; i < 60; i++) {
+      const pIdx = Math.floor((i * N) / 60);
+      strobes.push({
+        parentIdx: pIdx,
+        delay: 0.75 + R() * 1.65,
+        life: 1.85 + R() * 0.80,
+        freq: 18 + R() * 14,
+        ph: R() * TAU,
+        fall: 0.14 + 0.05 * R(),
+        col: [1.00, 0.98, 0.90]
+      });
     }
   } else if (kind === "willow") {
-    const N = 160;
+    // Salice piangente argento-oro: archi lunghissimi e continui che drappeggiano tutto il cielo fino al lago!
+    const N = 130;
     for (let i = 0; i < N; i++) {
       const y = 1 - (i / (N - 1)) * 2;
       const rad = Math.sqrt(Math.max(0, 1 - y * y));
       const th = i * 2.3999632 + (R() - 0.5) * 0.24;
-      const spd = 0.74 + 0.36 * R();
+      const spd = 0.68 + 0.40 * R();
       rays.push({
         dx: Math.cos(th) * rad * spd,
-        dy: y * spd * 0.88 + 0.16,
-        dz: Math.sin(th) * rad * spd,
-        col: i % 3 === 0 ? [0.98, 0.96, 0.88] : null,
+        dy: y * spd * 0.85 + 0.24,
+        dz: Math.sin(th) * rad * spd * 0.60,
+        col: i % 2 === 0 ? [1.00, 0.98, 0.92] : null,
+        colLate: [0.96, 0.74, 0.32],
         twPh: R() * TAU,
-        drag: 1.12 + 0.24 * R(),
-        grav: 0.32 + 0.08 * R(),
-        life: 4.10 + 0.85 * R(),
-        tailSteps: 16
+        drag: 1.18 + 0.22 * R(),
+        grav: 0.30 + 0.09 * R(),
+        life: 5.80 + 2.40 * R(),
+        tailSteps: 22,
+        weeping: true
+      });
+    }
+  } else if (kind === "star_shape") {
+    // Sagoma geometrica STELLA A 5 PUNTE smeraldo & oro champagne (punta verso l'alto in coordinate Y-up!)
+    const verts = [];
+    for (let v = 0; v < 10; v++) {
+      const ang = Math.PI / 2 + (v * Math.PI) / 5;
+      const rad = (v % 2 === 0) ? 1.18 : 0.46;
+      verts.push([Math.cos(ang) * rad, Math.sin(ang) * rad]);
+    }
+    const perEdge = 16;
+    for (let e = 0; e < 10; e++) {
+      const a = verts[e], b = verts[(e + 1) % 10];
+      for (let s = 0; s < perEdge; s++) {
+        const t = s / perEdge;
+        const vx = a[0] + (b[0] - a[0]) * t + (R() - 0.5) * 0.03;
+        const vy = a[1] + (b[1] - a[1]) * t + (R() - 0.5) * 0.03;
+        rays.push({
+          dx: vx, dy: vy, dz: (R() - 0.5) * 0.12,
+          col: (s % 4 === 0) ? [1.00, 0.96, 0.68] : [0.16, 0.96, 0.54],
+          colLate: [0.12, 0.80, 0.84],
+          twPh: R() * TAU,
+          drag: 1.65,
+          grav: 0.08,
+          life: 3.15 + 0.45 * R(),
+          tailSteps: 11
+        });
+      }
+    }
+    // Cuore dorato interno
+    for (let i = 0; i < 36; i++) {
+      const a = (TAU * i) / 36;
+      rays.push({
+        dx: Math.cos(a) * 0.28, dy: Math.sin(a) * 0.28, dz: (R() - 0.5) * 0.10,
+        col: [1.00, 0.95, 0.66],
+        twPh: R() * TAU,
+        drag: 1.75,
+        grav: 0.08,
+        life: 2.60,
+        tailSteps: 8
+      });
+    }
+    for (let v = 0; v < 5; v++) {
+      strobes.push({
+        parentIdx: v * 2 * perEdge,
+        delay: 0.55,
+        life: 2.10,
+        freq: 14,
+        ph: v * 1.1,
+        fall: 0.05,
+        col: [0.82, 1.00, 0.88]
+      });
+    }
+  } else if (kind === "crossette") {
+    // Crossette: 14 bracci cometa spessi che a meta' volo si SPEZZANO in 4 croci perpendicolari!
+    const N = 14;
+    const baseC = customCol || [0.18, 0.95, 0.58];
+    const splitC = [0.68, 1.00, 0.86];
+    for (let i = 0; i < N; i++) {
+      const a = (TAU * i) / N + (R() - 0.5) * 0.10;
+      const spd = 0.82 + 0.18 * R();
+      const splitT = 0.72 + 0.16 * R();
+      rays.push({
+        dx: Math.cos(a) * spd,
+        dy: Math.sin(a) * spd,
+        dz: (R() - 0.5) * 0.28,
+        col: baseC,
+        twPh: R() * TAU,
+        drag: 1.38,
+        grav: 0.12,
+        life: splitT + 0.18,
+        tailSteps: 14,
+        thick: true
+      });
+      // 4 mini-bracci a croce che partono dal punto esatto della punta al momento dello split!
+      const crossDirs = [
+        [ 0.44,  0.00,  0.08], [-0.44,  0.00, -0.08],
+        [ 0.00,  0.44, -0.08], [ 0.00, -0.44,  0.08]
+      ];
+      splits.push({
+        parentIdx: i,
+        delay: splitT,
+        life: 1.85 + 0.40 * R(),
+        col: i % 2 === 0 ? splitC : [1.00, 0.94, 0.62],
+        arms: crossDirs
       });
     }
   } else {
-    const N = 120;
+    // Peonia compatta di contorno
+    const N = 96;
     const cMain = customCol || HANABI_PALETTES[Math.floor(R() * HANABI_PALETTES.length)];
     const cCore = [1.00, 0.96, 0.84];
     for (let i = 0; i < N; i++) {
       const y = 1 - (i / (N - 1)) * 2;
       const rad = Math.sqrt(Math.max(0, 1 - y * y));
       const th = i * 2.3999632 + (R() - 0.5) * 0.18;
-      const spd = (0.64 + 0.30 * R());
+      const spd = 0.64 + 0.28 * R();
       rays.push({
         dx: Math.cos(th) * rad * spd,
         dy: y * spd,
         dz: Math.sin(th) * rad * spd,
         col: (i % 5 === 0) ? cCore : cMain,
         twPh: R() * TAU,
-        drag: 1.62 + 0.24 * R(),
-        grav: 0.15,
-        life: 2.55 + 0.55 * R(),
+        drag: 1.58 + 0.24 * R(),
+        grav: 0.16,
+        life: 2.85 + 0.65 * R(),
         tailSteps: 11
       });
     }
   }
 
-  return { rays, subBlooms, rainDrops, strobes };
+  return { rays, subBlooms, strobes, splits };
 }
 
-// 8 coreografie pirotecniche a ritmo fisso (4.20s per atto), sulla griglia 2x4 del telecomandino tascabile!
+// 8 coreografie pirotecniche RADICALMENTE differenziate a ritmo fisso (4.20s), che riempiono tutto il cielo (bassi, medi e alti!):
+// Coordinate shell: x in [-1..+1] (tutta la larghezza del cielo), y in [0..1] (0 = pelo lago/ponte, 1 = alto cielo!)
 const FIREWORK_ACTS = [
   {
-    id: "kamuro", short: "KAM", name: "Kamuro (Crisantemo Oro)", color: "#ffd45a",
+    id: "kamuro", short: "KAM", name: "Kamuro (Crisantemo Oro & Pioggia)", color: "#ffd45a",
     shells: [
-      { subOffset: 0.00, x:  0.00, y: 0.38, z:  0.05, scale: 1.05, kind: "grand_kamuro",       col: null,               seed: 7001, rocketLead: 0.82 },
-      { subOffset: 0.35, x: -0.92, y: 0.44, z: -0.10, scale: 0.66, kind: "peony",              col: [1.00, 0.30, 0.58], seed: 7015, rocketLead: 0.65 },
-      { subOffset: 0.50, x:  0.92, y: 0.44, z: -0.08, scale: 0.66, kind: "peony",              col: [0.24, 0.88, 1.00], seed: 7016, rocketLead: 0.65 }
+      { subOffset: 0.00, x:  0.00, y: 0.66, z:  0.05, scale: 1.18, kind: "grand_kamuro",   col: null,               seed: 7001, rocketLead: 0.82 },
+      { subOffset: 0.26, x: -0.76, y: 0.36, z: -0.10, scale: 0.68, kind: "peony",          col: [1.00, 0.30, 0.58], seed: 7015, rocketLead: 0.62 },
+      { subOffset: 0.38, x:  0.76, y: 0.36, z: -0.08, scale: 0.68, kind: "peony",          col: [0.24, 0.88, 1.00], seed: 7016, rocketLead: 0.62 },
+      { subOffset: 0.56, x: -0.66, y: 0.82, z: -0.14, scale: 0.54, kind: "peony",          col: [1.00, 0.82, 0.34], seed: 7018, rocketLead: 0.72 },
+      { subOffset: 0.66, x:  0.66, y: 0.82, z: -0.14, scale: 0.54, kind: "peony",          col: [0.76, 0.44, 1.00], seed: 7019, rocketLead: 0.72 }
     ]
   },
   {
-    id: "acqua", short: "ACQ", name: "Acqua (Cupola Lago)", color: "#78e4ff",
+    id: "acqua", short: "ACQ", name: "Acqua (Triple Cupole Basse sul Lago)", color: "#78e4ff",
     shells: [
-      { subOffset: 0.00, x:  0.00, y: 0.01, z:  0.02, scale: 1.04, kind: "water_fan",          col: [0.78, 0.90, 1.00], seed: 7010, rocketLead: 0.00 }
+      { subOffset: 0.00, x:  0.00, y: 0.02, z:  0.04, scale: 1.18, kind: "water_fan",      col: [0.78, 0.94, 1.00], seed: 7010, rocketLead: 0.00 },
+      { subOffset: 0.26, x: -0.68, y: 0.02, z: -0.04, scale: 0.88, kind: "water_fan",      col: [0.46, 0.86, 1.00], seed: 7020, rocketLead: 0.00 },
+      { subOffset: 0.42, x:  0.68, y: 0.02, z: -0.04, scale: 0.88, kind: "water_fan",      col: [0.46, 0.86, 1.00], seed: 7021, rocketLead: 0.00 }
     ]
   },
   {
-    id: "senrin", short: "SEN", name: "Senrin (Mille Fiori)", color: "#ff4588",
+    id: "senrin", short: "SEN", name: "Senrin (Mille Fiori su Tutto il Cielo)", color: "#ff4588",
     shells: [
-      { subOffset: 0.00, x:  0.00, y: 0.36, z:  0.00, scale: 0.98, kind: "senrin_cloud",       col: [1.00, 0.44, 0.68], seed: 7011, rocketLead: 0.65 }
+      { subOffset: 0.00, x: -0.56, y: 0.32, z:  0.00, scale: 0.92, kind: "senrin_cloud",   col: [1.00, 0.40, 0.68], seed: 7011, rocketLead: 0.55 },
+      { subOffset: 0.22, x:  0.00, y: 0.74, z:  0.06, scale: 1.05, kind: "senrin_cloud",   col: [0.28, 0.92, 1.00], seed: 7022, rocketLead: 0.68 },
+      { subOffset: 0.44, x:  0.56, y: 0.44, z: -0.04, scale: 0.92, kind: "senrin_cloud",   col: [1.00, 0.80, 0.34], seed: 7023, rocketLead: 0.58 }
     ]
   },
   {
-    id: "cobalto", short: "COB", name: "Cobalto (Tempesta Blu)", color: "#3378ff",
+    id: "cobalto", short: "COB", name: "Cobalto (Anelli di Saturno & Vortici)", color: "#3378ff",
     shells: [
-      { subOffset: 0.00, x:  0.00, y: 0.40, z: -0.06, scale: 1.02, kind: "cobalt_storm",       col: [0.22, 0.54, 1.00], seed: 7012, rocketLead: 0.72 },
-      { subOffset: 1.35, x:  0.00, y: 0.42, z:  0.10, scale: 0.92, kind: "halo_ring",          col: [0.92, 0.86, 1.00], seed: 7013, rocketLead: 0.68 }
+      { subOffset: 0.00, x:  0.00, y: 0.74, z:  0.08, scale: 1.12, kind: "saturn_ring",    col: [0.26, 0.64, 1.00], seed: 7012, rocketLead: 0.72 },
+      { subOffset: 0.28, x: -0.72, y: 0.52, z: -0.06, scale: 0.82, kind: "saturn_ring",    col: [0.68, 0.54, 1.00], seed: 7013, rocketLead: 0.65 },
+      { subOffset: 0.42, x:  0.72, y: 0.58, z: -0.06, scale: 0.82, kind: "saturn_ring",    col: [0.30, 0.84, 1.00], seed: 7024, rocketLead: 0.65 },
+      { subOffset: 0.62, x: -0.38, y: 0.22, z:  0.10, scale: 0.62, kind: "tourbillon",     col: [0.26, 0.68, 1.00], seed: 7025, rocketLead: 0.42 },
+      { subOffset: 0.76, x:  0.38, y: 0.22, z:  0.10, scale: 0.62, kind: "tourbillon",     col: [0.76, 0.58, 1.00], seed: 7026, rocketLead: 0.42 }
     ]
   },
   {
-    id: "trio", short: "TRI", name: "Trio (Volata Tripla)", color: "#ff6b35",
+    id: "trio", short: "TRI", name: "Trio (Ventaglio Ponte + 3 Palme Alte)", color: "#ff6b35",
     shells: [
-      { subOffset: 0.00, x: -0.82, y: 0.40, z: -0.08, scale: 0.72, kind: "peony",              col: [1.00, 0.42, 0.24], seed: 7005, rocketLead: 0.68 },
-      { subOffset: 0.20, x:  0.00, y: 0.44, z:  0.12, scale: 0.82, kind: "sapphire",           col: [0.34, 0.72, 1.00], seed: 7004, rocketLead: 0.68 },
-      { subOffset: 0.40, x:  0.82, y: 0.40, z: -0.06, scale: 0.72, kind: "peony",              col: null,               seed: 7007, rocketLead: 0.68 }
+      { subOffset: 0.00, x:  0.00, y: 0.04, z:  0.06, scale: 0.96, kind: "bridge_fan",     col: [1.00, 0.54, 0.24], seed: 7027, rocketLead: 0.00 },
+      { subOffset: 0.42, x: -0.72, y: 0.68, z: -0.06, scale: 0.92, kind: "palm",           col: [1.00, 0.44, 0.20], seed: 7005, rocketLead: 0.66 },
+      { subOffset: 0.62, x:  0.00, y: 0.82, z:  0.10, scale: 1.04, kind: "palm",           col: [1.00, 0.84, 0.30], seed: 7004, rocketLead: 0.74 },
+      { subOffset: 0.82, x:  0.72, y: 0.68, z: -0.06, scale: 0.92, kind: "palm",           col: [0.26, 0.88, 0.96], seed: 7007, rocketLead: 0.66 }
     ]
   },
   {
-    id: "strobo", short: "STR", name: "Strobo (Oro & Rubino)", color: "#b855ff",
+    id: "strobo", short: "STR", name: "Strobo (Comete Incrociate & Braci Rubino)", color: "#b855ff",
     shells: [
-      { subOffset: 0.00, x:  0.00, y: 0.40, z:  0.04, scale: 1.05, kind: "gold_strobe_finale", col: null,               seed: 7014, rocketLead: 0.78 }
+      { subOffset: 0.00, x: -0.82, y: 0.06, z:  0.04, scale: 0.92, kind: "cross_comet",    col: [1.00, 0.92, 0.68], seed: 7028, rocketLead: 0.00 },
+      { subOffset: 0.08, x:  0.82, y: 0.06, z:  0.04, scale: 0.92, kind: "cross_comet",    col: [0.92, 0.72, 1.00], seed: 7029, rocketLead: 0.00 },
+      { subOffset: 0.56, x: -0.62, y: 0.62, z: -0.04, scale: 0.88, kind: "strobe_cascade", col: null,               seed: 7014, rocketLead: 0.62 },
+      { subOffset: 0.74, x:  0.00, y: 0.78, z:  0.06, scale: 1.02, kind: "strobe_cascade", col: null,               seed: 7030, rocketLead: 0.70 },
+      { subOffset: 0.92, x:  0.62, y: 0.62, z: -0.04, scale: 0.88, kind: "strobe_cascade", col: null,               seed: 7031, rocketLead: 0.62 }
     ]
   },
   {
-    id: "salici", short: "SAL", name: "Salici (Pioggia d'Oro)", color: "#fff0b3",
+    id: "salici", short: "SAL", name: "Salici (Cattedrale di Pioggia Argento-Oro)", color: "#fff0b3",
     shells: [
-      { subOffset: 0.00, x: -0.40, y: 0.50, z:  0.04, scale: 0.92, kind: "willow",             col: null,               seed: 7008, rocketLead: 0.75 },
-      { subOffset: 0.35, x:  0.40, y: 0.48, z: -0.06, scale: 0.92, kind: "willow",             col: null,               seed: 7009, rocketLead: 0.75 }
+      { subOffset: 0.00, x: -0.80, y: 0.64, z: -0.06, scale: 0.86, kind: "willow",         col: null,               seed: 7008, rocketLead: 0.68 },
+      { subOffset: 0.22, x: -0.38, y: 0.80, z:  0.04, scale: 0.96, kind: "willow",         col: null,               seed: 7032, rocketLead: 0.74 },
+      { subOffset: 0.44, x:  0.00, y: 0.88, z:  0.08, scale: 1.05, kind: "willow",         col: null,               seed: 7033, rocketLead: 0.78 },
+      { subOffset: 0.66, x:  0.38, y: 0.80, z:  0.04, scale: 0.96, kind: "willow",         col: null,               seed: 7034, rocketLead: 0.74 },
+      { subOffset: 0.88, x:  0.80, y: 0.64, z: -0.06, scale: 0.86, kind: "willow",         col: null,               seed: 7009, rocketLead: 0.68 }
     ]
   },
   {
-    id: "smeraldo", short: "SME", name: "Smeraldo (Stella Verde)", color: "#2be87a",
+    id: "smeraldo", short: "SME", name: "Smeraldo (Stella 5 Punte & Crossette)", color: "#2be87a",
     shells: [
-      { subOffset: 0.00, x:  0.00, y: 0.42, z:  0.02, scale: 0.98, kind: "emerald_star",       col: [0.18, 0.94, 0.52], seed: 7017, rocketLead: 0.72 }
+      { subOffset: 0.00, x:  0.00, y: 0.72, z:  0.06, scale: 1.12, kind: "star_shape",     col: [0.18, 0.96, 0.54], seed: 7017, rocketLead: 0.72 },
+      { subOffset: 0.30, x: -0.72, y: 0.30, z:  0.04, scale: 0.88, kind: "crossette",      col: [0.18, 0.94, 0.58], seed: 7035, rocketLead: 0.48 },
+      { subOffset: 0.44, x:  0.72, y: 0.30, z:  0.04, scale: 0.88, kind: "crossette",      col: [0.22, 0.90, 0.82], seed: 7036, rocketLead: 0.48 },
+      { subOffset: 0.66, x: -0.74, y: 0.78, z: -0.08, scale: 0.58, kind: "star_shape",     col: [0.56, 1.00, 0.64], seed: 7037, rocketLead: 0.68 },
+      { subOffset: 0.78, x:  0.74, y: 0.78, z: -0.08, scale: 0.58, kind: "star_shape",     col: [0.56, 1.00, 0.64], seed: 7038, rocketLead: 0.68 }
     ]
   }
 ].map(act => ({
@@ -1305,7 +1460,7 @@ function updateShowSchedule(curT) {
     }
   }
   for (let i = scheduledShells.length - 1; i >= 0; i--) {
-    if (curT - scheduledShells[i].explodeT > 6.8) scheduledShells.splice(i, 1);
+    if (curT - scheduledShells[i].explodeT > 9.8) scheduledShells.splice(i, 1);
   }
   if (uiChanged) refreshRemoteUI();
 }
@@ -1316,7 +1471,7 @@ function seedShowForTime(curT) {
   while (curT >= T_MIDNIGHT + nextSlotToCommit * ACT_INTERVAL - SLOT_COMMIT_LEAD) {
     const detonateT = T_MIDNIGHT + nextSlotToCommit * ACT_INTERVAL;
     const actIdx = autoNextAct;
-    if (curT - detonateT <= 7.4) {
+    if (curT - detonateT <= 9.8) {
       commitSlot(nextSlotToCommit, actIdx);
     }
     if (curT >= detonateT) liveAct = actIdx;
@@ -1324,7 +1479,7 @@ function seedShowForTime(curT) {
     nextSlotToCommit++;
   }
   for (let i = scheduledShells.length - 1; i >= 0; i--) {
-    if (curT - scheduledShells[i].explodeT > 6.8) scheduledShells.splice(i, 1);
+    if (curT - scheduledShells[i].explodeT > 9.8) scheduledShells.splice(i, 1);
   }
   refreshRemoteUI();
 }
@@ -1354,9 +1509,9 @@ function resizeScene() {
   addLum = new Float32Array(NCELL);
 
   HORIZON_ROW = Math.round(ROWS * (aspect >= 1.15 ? 0.765 : 0.775));
-  // Proporzioni 1:1 bloccate sul rapporto glifo CH/CW -> sfere e anelli sempre perfettamente circolari anche su mobile!
-  const maxSX = COLS * (aspect >= 1.15 ? 0.46 : 0.44);
-  const maxSY = HORIZON_ROW * (aspect >= 1.15 ? 0.74 : 0.60);
+  // Proporzioni 1:1 bloccate sul rapporto glifo CH/CW -> sfere, anelli e stelle sempre perfettamente circolari anche su mobile!
+  const maxSX = COLS * (aspect >= 1.15 ? 0.36 : 0.44);
+  const maxSY = HORIZON_ROW * (aspect >= 1.15 ? 0.64 : 0.56);
   SKY_SCALE_X = Math.round(Math.min(maxSX, maxSY * (CH / CW)));
   SKY_SCALE_Y = Math.round(SKY_SCALE_X * (CW / CH));
 
@@ -1453,6 +1608,27 @@ function drawSculptedText(Sgn, curT, vis, opts = {}) {
   };
 
   if (explodeSpread < 0.25) {
+    // Leggero cuscinetto scuro attorno ai glifi della scritta cosi' "BUON ANNO 2027" resta nitido anche con fuochi pieni dietro!
+    if (vis > 0.35) {
+      const dimF = 1 - 0.78 * vis;
+      for (let i = 0; i < Sgn.cells.length; i++) {
+        const pt = Sgn.cells[i];
+        for (let dr = -1; dr <= 1; dr++) {
+          const rr = pt.r + dr;
+          if (rr < 1 || rr >= HORIZON_ROW - 1) continue;
+          for (let dc = -1; dc <= 1; dc++) {
+            const cc = pt.c + dc;
+            if (cc < 1 || cc >= COLS - 1) continue;
+            const ci = rr * COLS + cc;
+            if (chars[ci]) {
+              cols[ci * 3]     *= dimF;
+              cols[ci * 3 + 1] *= dimF;
+              cols[ci * 3 + 2] *= dimF;
+            }
+          }
+        }
+      }
+    }
     const eVis = vis * (1 - explodeSpread * 4);
     for (let i = 0; i < Sgn.side2.length; i++) {
       const pt = Sgn.side2[i];
@@ -1531,95 +1707,103 @@ function drawSculptedText(Sgn, curT, vis, opts = {}) {
 }
 
 // ---- Render di una singola conchiglia pirotecnica 3D + ritorno della luce emessa per i picchi alpini! ----
-function renderHanabiShell(shell, age, projectSkyRaw, flashAcc) {
-  const onWater = shell.kind === "water_fan";
-  const projectSky = (wx, wy, wz) => projectSkyRaw(wx, wy, wz, onWater);
+function renderHanabiShell(shell, age, projectLocal, anchorPos, flashAcc) {
+  const isLowSurface = (shell.kind === "water_fan" || shell.kind === "bridge_fan" || shell.kind === "cross_comet");
   const lead = shell.rocketLead || 0;
   const goldC = themeRGB.gold;
+
+  // Attenuazione morbida negli ultimi 5 pixel sopra il lago per evitare qualsiasi taglio netto della pioggia!
+  const softHorizon = (r) => isLowSurface ? 1.0 : clamp((HORIZON_ROW - r) / 5.5, 0, 1);
 
   // 1. Fase ascesa del razzo dal ponte/lago fino al punto di detonazione (age in [-lead, 0])
   if (lead > 0 && age < 0 && age >= -lead) {
     const u = 1 + age / lead; // 0 -> 1
     const ease = 1 - (1 - u) ** 2.2;
-    const baseY = -0.05;
-    const curY = baseY + (shell.y - baseY) * ease;
-    const curX = shell.x + Math.sin(u * 9.0 + shell.seed) * 0.015 * (1 - u);
-    const pr = projectSky(curX, curY, shell.z);
-    addSpark(pr.c, pr.r, 1.35, 1.00, 0.96, 0.80);
-    // Scia del razzo
+    const anc = anchorPos(shell);
+    const startR = HORIZON_ROW - 2;
+    const curR = startR + (anc.r - startR) * ease;
+    const curC = anc.c + Math.sin(u * 9.0 + shell.seed) * 1.4 * (1 - u);
+    addSpark(Math.round(curC), Math.round(curR), 1.32, 1.00, 0.96, 0.80);
     for (let k = 1; k <= 12; k++) {
       const tu = Math.max(0, u - k * 0.025);
       const tEase = 1 - (1 - tu) ** 2.2;
-      const ty = baseY + (shell.y - baseY) * tEase;
-      const tx = shell.x + Math.sin(tu * 9.0 + shell.seed) * 0.015 * (1 - tu);
-      const tpr = projectSky(tx, ty, shell.z);
-      const f = (1 - k / 13) * 0.95;
-      addSpark(tpr.c, tpr.r, f, goldC[0], goldC[1] * 0.85, goldC[2] * 0.55);
+      const tr = startR + (anc.r - startR) * tEase;
+      const tc = anc.c + Math.sin(tu * 9.0 + shell.seed) * 1.4 * (1 - tu);
+      const f = (1 - k / 13) * 0.92;
+      addSpark(Math.round(tc), Math.round(tr), f, goldC[0], goldC[1] * 0.85, goldC[2] * 0.55);
     }
     return;
   }
-  if (age < 0 || age > 6.6) return;
+  if (age < 0 || age > 9.6) return;
 
   const sc = shell.scale;
   const mainCol = shell.col || goldC;
   const D = shell.data;
 
-  // Flash iniziale caldo al centro della detonazione (0 .. 0.35s) + contributo luce sulle montagne!
-  if (age < 0.45) {
+  // Flash iniziale caldo al centro della detonazione (0 .. 0.45s) + contributo luce dinamica sulle montagne!
+  const cpr = projectLocal(shell, 0, 0, 0);
+  if (age < 0.45 && shell.kind !== "senrin_cloud") {
     const fl = (1 - age / 0.45) ** 2;
-    const cpr = projectSky(shell.x, shell.y, shell.z);
     for (let dr = -2; dr <= 2; dr++) {
       for (let dc = -4; dc <= 4; dc++) {
         const dist = Math.hypot(dc * 0.55, dr);
         if (dist > 2.6) continue;
-        addSpark(cpr.c + dc, cpr.r + dr, (1 - dist / 2.7) * fl * 1.45, 1.0, 0.96, 0.86);
+        addSpark(cpr.c + dc, cpr.r + dr, (1 - dist / 2.7) * fl * 1.42, 1.0, 0.96, 0.86);
       }
     }
-    flashAcc.push({ c: cpr.c, r: cpr.r, power: fl * sc * 1.35, col: mainCol });
-  } else if (age < 2.6) {
-    const glowP = Math.max(0, 1 - (age - 0.45) / 2.15) * sc * 0.62;
-    const cpr = projectSky(shell.x, shell.y, shell.z);
+    flashAcc.push({ c: cpr.c, r: cpr.r, power: fl * sc * 1.40, col: mainCol });
+  } else if (age < 2.8) {
+    const glowP = Math.max(0, 1 - (age - 0.45) / 2.35) * sc * 0.65;
     flashAcc.push({ c: cpr.c, r: cpr.r, power: glowP, col: mainCol });
   }
 
-  // 2. Raggi principali 3D (esponenziale air-drag + gravita' + coda scintillante!)
+  // 2. Raggi principali 3D a fisica continua (esplosione -> arco -> pioggia continua senza alcuno stacco!)
   for (let i = 0; i < D.rays.length; i++) {
     const ry = D.rays[i];
     if (age > ry.life) continue;
     const lifeFrac = age / ry.life;
-    const fade = (1 - lifeFrac) ** 1.25;
-    if (fade < 0.06) continue;
+    const fade = (1 - lifeFrac) ** (ry.weeping ? 1.32 : 1.25);
+    if (fade < 0.04) continue;
 
     const baseCol = ry.col || goldC;
-    const lateMix = ry.colLate ? smoother((lifeFrac - 0.35) / 0.55) : 0;
+    const lateStart = ry.lateStart !== undefined ? ry.lateStart : 0.28;
+    const lateMix = ry.colLate ? smoother((lifeFrac - lateStart) / 0.44) : 0;
     const col = ry.colLate
       ? [baseCol[0] * (1 - lateMix) + ry.colLate[0] * lateMix,
          baseCol[1] * (1 - lateMix) + ry.colLate[1] * lateMix,
          baseCol[2] * (1 - lateMix) + ry.colLate[2] * lateMix]
       : baseCol;
-    const kDrag = ry.drag;
+
     const steps = ry.tailSteps;
+    // Durante la fase di pioggia/caduta la scia si allunga dolcemente in un filo continuo di braci!
+    const dtStep = ry.weeping
+      ? (0.036 + 0.044 * smoother((age - 1.10) / 1.80))
+      : 0.036;
     let prevPr = null;
     for (let s = 0; s < steps; s++) {
-      const ta = age - s * 0.038;
+      const ta = age - s * dtStep;
       if (ta < 0) break;
-      const spread = (1 - Math.exp(-kDrag * ta)) / kDrag * sc;
-      const px = shell.x + ry.dx * spread;
-      const py = shell.y + ry.dy * spread - 0.5 * ry.grav * ta * ta * sc;
-      const pz = shell.z + ry.dz * spread;
-      const pr = projectSky(px, py, pz);
+      const [lx, ly, lz] = evalRayPos(ry, ta, sc);
+      const pr = projectLocal(shell, lx, ly, lz);
+      if (pr.r >= HORIZON_ROW) { prevPr = null; continue; }
 
-      const tFade = (1 - s / steps) ** 1.15;
-      const twinkle = (lifeFrac > 0.42) ? (0.58 + 0.42 * Math.sin(age * 16 + ry.twPh + s * 1.4)) : 1.0;
-      const lum = fade * tFade * twinkle * (s === 0 ? 1.38 : 0.86);
-      if (lum >= 0.07) {
-        const hot = (s === 0 && lifeFrac < 0.45) ? (0.52 * (1 - lifeFrac)) : 0;
+      const hFade = softHorizon(pr.r);
+      if (hFade <= 0.02) { prevPr = pr; continue; }
+      const tFade = (1 - s / steps) ** 1.12;
+      const twinkle = (lifeFrac > 0.36) ? (0.52 + 0.48 * Math.sin(age * 14.5 + ry.twPh + s * 1.1)) : 1.0;
+      const lum = fade * hFade * tFade * twinkle * (s === 0 ? 1.38 : 0.88);
+      if (lum >= 0.06) {
+        const hot = (s === 0 && lifeFrac < 0.40) ? (0.54 * (1 - lifeFrac)) : 0;
         const coolTail = s / steps;
         const cr = Math.min(1, col[0] * (1 - hot) + hot);
         const cg = Math.min(1, (col[1] * (1 - coolTail * 0.22)) * (1 - hot) + hot * 0.96);
         const cb = Math.min(1, (col[2] * (1 - coolTail * 0.38)) * (1 - hot) + hot * 0.88);
         if (prevPr) addSparkLine(pr.c, pr.r, prevPr.c, prevPr.r, lum, cr, cg, cb);
         else addSpark(pr.c, pr.r, lum, cr, cg, cb);
+        if (ry.thick && s < 4 && lum > 0.38) {
+          addSpark(pr.c - 1, pr.r, lum * 0.56, cr, cg, cb);
+          addSpark(pr.c + 1, pr.r, lum * 0.56, cr, cg, cb);
+        }
       }
       prevPr = pr;
     }
@@ -1628,69 +1812,97 @@ function renderHanabiShell(shell, age, projectSkyRaw, flashAcc) {
   // 3. Peonie multicolori annidate (Grand Kamuro & Senrin Thousand-Flower Cloud!)
   for (let b = 0; b < D.subBlooms.length; b++) {
     const sb = D.subBlooms[b];
-    const sbLife = sb.life || 2.25;
+    const sbLife = sb.life || 2.30;
     const sa = age - sb.delay;
     if (sa < 0 || sa > sbLife) continue;
-    const fade = (1 - sa / sbLife) ** 1.2;
-    const cx = shell.x + sb.ox * sc;
-    const cy = shell.y + sb.oy * sc - 0.05 * sa * sa;
-    const cz = shell.z + sb.oz * sc;
+    const fade = (1 - sa / sbLife) ** 1.25;
+    const cx = sb.ox * sc;
+    const cy = sb.oy * sc - 0.06 * sa * sa * sc;
+    const cz = sb.oz * sc;
     for (let j = 0; j < sb.rays.length; j++) {
       const rj = sb.rays[j];
-      for (let s = 0; s < 4; s++) {
-        const ta = sa - s * 0.045;
+      for (let s = 0; s < 5; s++) {
+        const ta = sa - s * 0.042;
         if (ta < 0) break;
-        const sp = (1 - Math.exp(-2.6 * ta)) / 2.6 * sc;
-        const pr = projectSky(cx + rj.dx * sp, cy + rj.dy * sp - 0.08 * ta * ta, cz + rj.dz * sp);
-        const tw = 0.65 + 0.35 * Math.sin(sa * 18 + rj.twPh);
-        const lum = fade * (1 - s / 4) * tw * (s === 0 ? 1.15 : 0.62);
-        if (lum < 0.08) continue;
+        const sp = (1 - Math.exp(-2.4 * ta)) / 2.4 * sc;
+        const pr = projectLocal(shell, cx + rj.dx * sp, cy + rj.dy * sp - 0.07 * ta * ta * sc, cz + rj.dz * sp);
+        if (pr.r >= HORIZON_ROW) continue;
+        const tw = 0.62 + 0.38 * Math.sin(sa * 17 + rj.twPh);
+        const lum = fade * softHorizon(pr.r) * (1 - s / 5) * tw * (s === 0 ? 1.18 : 0.64);
+        if (lum < 0.07) continue;
         addSpark(pr.c, pr.r, lum, sb.col[0], sb.col[1], sb.col[2]);
       }
     }
-    if (sa < 0.5) {
-      const cpr = projectSky(cx, cy, cz);
-      flashAcc.push({ c: cpr.c, r: cpr.r, power: (1 - sa / 0.5) * 0.45, col: sb.col });
+    if (sa < 0.45) {
+      const sbPr = projectLocal(shell, cx, cy, cz);
+      flashAcc.push({ c: sbPr.c, r: sbPr.r, power: (1 - sa / 0.45) * 0.48, col: sb.col });
     }
   }
 
-  // 4. Cascata Pioggia d'Oro "Kamuro" & Braci Rubino-Magenta (Video 1, 3, 6!)
-  for (let i = 0; i < D.rainDrops.length; i++) {
-    const rd = D.rainDrops[i];
-    const ra = age - rd.delay;
-    if (ra < 0 || ra > rd.life) continue;
-    const fIn = smoother(ra / 0.30);
-    const fOut = smoother((rd.life - ra) / 0.85);
-    const vis = fIn * fOut;
-    if (vis < 0.06) continue;
-    const col = rd.col || goldC;
-    for (let s = 0; s < 7; s++) {
-      const ta = ra - s * 0.075;
-      if (ta < 0) break;
-      const px = shell.x + (rd.ox + rd.vx * ta) * sc;
-      const py = shell.y + (rd.oy + rd.vy * ta - 0.055 * ta * ta) * sc;
-      const pz = shell.z + rd.oz * sc;
-      const pr = projectSky(px, py, pz);
-      const tw = 0.45 + 0.55 * Math.sin(ra * 11.5 + rd.twPh + s * 0.8);
-      const lum = vis * (1 - s / 7) * tw * (s === 0 ? 1.12 : 0.56);
-      if (lum < 0.07) continue;
-      addSpark(pr.c, pr.r, lum, col[0], col[1] * (1 - s * 0.04), col[2] * (1 - s * 0.07));
+  // 4. Crossette a 4 bracci perpendicolari nate sul punto ESATTO della punta del raggio padre!
+  if (D.splits) {
+    for (let i = 0; i < D.splits.length; i++) {
+      const sp = D.splits[i];
+      const sa = age - sp.delay;
+      if (sa < 0 || sa > sp.life) continue;
+      const pRay = D.rays[sp.parentIdx];
+      if (!pRay) continue;
+      const [bx, by, bz] = evalRayPos(pRay, sp.delay, sc);
+      const fade = (1 - sa / sp.life) ** 1.3;
+      if (sa < 0.28) {
+        const bPr = projectLocal(shell, bx, by, bz);
+        addSpark(bPr.c, bPr.r, (1 - sa / 0.28) * 1.4, 1.0, 1.0, 0.92);
+      }
+      for (let a = 0; a < sp.arms.length; a++) {
+        const arm = sp.arms[a];
+        let prev = null;
+        for (let s = 0; s < 6; s++) {
+          const ta = sa - s * 0.04;
+          if (ta < 0) break;
+          const u = (1 - Math.exp(-2.1 * ta)) / 2.1 * sc;
+          const lx = bx + arm[0] * u;
+          const ly = by + arm[1] * u - 0.14 * ta * ta * sc;
+          const lz = bz + arm[2] * u;
+          const pr = projectLocal(shell, lx, ly, lz);
+          if (pr.r >= HORIZON_ROW) { prev = null; continue; }
+          const lum = fade * softHorizon(pr.r) * (1 - s / 6) * (s === 0 ? 1.32 : 0.78);
+          if (lum >= 0.07) {
+            if (prev) addSparkLine(pr.c, pr.r, prev.c, prev.r, lum, sp.col[0], sp.col[1], sp.col[2]);
+            else addSpark(pr.c, pr.r, lum, sp.col[0], sp.col[1], sp.col[2]);
+          }
+          prev = pr;
+        }
+      }
     }
   }
 
-  // 5. Scintille stroboscopiche ad alta frequenza (Video 5 Cobalt & Halo + Video 6 Gold Strobe!)
+  // 5. Scintille stroboscopiche ancorate ESATTAMENTE alle traiettorie dei raggi reali!
   if (D.strobes) {
     for (let i = 0; i < D.strobes.length; i++) {
       const st = D.strobes[i];
       const sa = age - st.delay;
       if (sa < 0 || sa > st.life) continue;
-      const env = smoother(sa / 0.14) * smoother((st.life - sa) / 0.35);
+      const env = smoother(sa / 0.16) * smoother((st.life - sa) / 0.42);
       const pulse = Math.max(0, Math.sin(sa * st.freq + st.ph)) ** 3;
-      const lum = env * pulse * 1.45;
-      if (lum < 0.18) continue;
-      const pr = projectSky(shell.x + st.ox * sc, shell.y + st.oy * sc - 0.05 * sa * sa, shell.z + st.oz * sc);
+      const lum0 = env * pulse * 1.42;
+      if (lum0 < 0.16) continue;
+      let lx, ly, lz;
+      if (st.parentIdx !== undefined && D.rays[st.parentIdx]) {
+        const [bx, by, bz] = evalRayPos(D.rays[st.parentIdx], st.delay, sc);
+        lx = bx;
+        ly = by - (st.fall || 0.10) * sa * sc;
+        lz = bz;
+      } else {
+        lx = (st.ox || 0) * sc;
+        ly = (st.oy || 0) * sc - 0.08 * sa * sc;
+        lz = (st.oz || 0) * sc;
+      }
+      const pr = projectLocal(shell, lx, ly, lz);
+      if (pr.r >= HORIZON_ROW) continue;
+      const lum = lum0 * softHorizon(pr.r);
+      if (lum < 0.14) continue;
       addSpark(pr.c, pr.r, lum, st.col[0], st.col[1], st.col[2]);
-      if (lum > 0.72) {
+      if (lum > 0.70) {
         addSpark(pr.c - 1, pr.r, lum * 0.48, st.col[0], st.col[1], st.col[2]);
         addSpark(pr.c + 1, pr.r, lum * 0.48, st.col[0], st.col[1], st.col[2]);
       }
@@ -1734,13 +1946,24 @@ function frame(curT) {
   addLum.fill(0);
 
   const isPortrait = COLS * CW < ROWS * CH;
-  const projectSky = (wx, wy, wz, onWater = false) => {
-    const persp = D_CAM / Math.max(0.6, D_CAM - wz);
-    const baseRow = onWater ? (HORIZON_ROW - 2) : (HORIZON_ROW - (isPortrait ? 13 : 4));
+  const skySpanC = COLS * (isPortrait ? 0.41 : 0.44);
+  const skyBottomR = HORIZON_ROW - 2;
+  const skyTopR = isPortrait
+    ? Math.max(16, Math.round(HORIZON_ROW * 0.24))
+    : Math.max(8, Math.round(HORIZON_ROW * 0.14));
+  const skySpanR = Math.max(18, skyBottomR - skyTopR);
+
+  const anchorPos = (sh) => ({
+    c: COLS * 0.5 + sh.x * skySpanC,
+    r: skyBottomR - sh.y * skySpanR
+  });
+  const projectLocal = (sh, lx, ly, lz) => {
+    const persp = D_CAM / Math.max(0.6, D_CAM - (sh.z + lz));
+    const anc = anchorPos(sh);
     return {
-      c: Math.round(COLS * 0.5 + wx * persp * SKY_SCALE_X),
-      r: Math.round(baseRow - wy * persp * SKY_SCALE_Y),
-      z: wz
+      c: Math.round(anc.c + lx * persp * SKY_SCALE_X),
+      r: Math.round(anc.r - ly * persp * SKY_SCALE_Y),
+      z: sh.z + lz
     };
   };
 
@@ -1754,13 +1977,13 @@ function frame(curT) {
     setCell(i, code, tint[0] * lum, tint[1] * lum, tint[2] * lum);
   }
 
-  // 2. Accumulo fuochi pirotecnici 3D schedulati a ritmo fisso
+  // 2. Accumulo fuochi pirotecnici 3D schedulati a ritmo fisso (incluse le piogge continue degli atti precedenti!)
   const flashAcc = [];
   for (let i = 0; i < scheduledShells.length; i++) {
     const sh = scheduledShells[i];
     const age = curT - sh.explodeT;
-    if (age >= -(sh.rocketLead || 0) && age <= 6.6) {
-      renderHanabiShell(sh, age, projectSky, flashAcc);
+    if (age >= -(sh.rocketLead || 0) && age <= 9.6) {
+      renderHanabiShell(sh, age, projectLocal, anchorPos, flashAcc);
     }
   }
 
