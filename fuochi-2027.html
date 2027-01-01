@@ -1098,30 +1098,32 @@ function createShellRays(kind, seed, customCol) {
       }
     }
   } else if (kind === "palm") {
-    // Palma / Cocco naturale: 14 fronde piumate fluide che si aprono in alto e ricadono morbide con scie lunghe!
-    const fronds = 14;
-    const mainC = customCol || [1.00, 0.52, 0.20];
-    for (let i = 0; i < fronds; i++) {
-      const elev = -0.18 + (i / (fronds - 1)) * 1.12 + (R() - 0.5) * 0.22;
-      const az = i * 2.3999632 + (R() - 0.5) * 0.26;
-      const spd = 0.86 + 0.34 * R();
-      const cE = Math.cos(elev);
-      for (let f = 0; f < 2; f++) {
-        rays.push({
-          dx: Math.cos(az) * cE * spd + (R() - 0.5) * 0.06,
-          dy: Math.sin(elev) * spd + 0.22 + (R() - 0.5) * 0.06,
-          dz: Math.sin(az) * cE * spd * 0.65,
-          col: f === 0 ? [1.00, 0.94, 0.78] : mainC,
-          colLate: [0.96, 0.28, 0.16],
-          twPh: R() * TAU,
-          drag: 1.14 + 0.18 * R(),
-          grav: 0.36 + 0.08 * R(),
-          ...mkSway(),
-          life: 4.20 + 1.25 * R(),
-          tailSteps: 19,
-          weeping: true
-        });
-      }
+    // Dalia / Raggiera cometa 360° (come foto di riferimento!): ~48 raggi nitidi e ben separati a 360° con cuore cavo e scie affusolate bianco-oro!
+    const N = 48;
+    const mainC = customCol || [1.00, 0.84, 0.44];
+    for (let i = 0; i < N; i++) {
+      const y = 1 - ((i + 0.5) / N) * 2;
+      const rad = Math.sqrt(Math.max(0, 1 - y * y));
+      const az = i * 2.3999632 + (R() - 0.5) * 0.16;
+      const spd = 0.86 + 0.24 * R();
+      // Lieve riflesso prismatico (oro caldo, lime-oro e rosa) su alcuni raggi come nella foto di riferimento!
+      const glint = (i % 9 === 0) ? [0.76, 1.00, 0.36] : (i % 11 === 0) ? [1.00, 0.44, 0.78] : mainC;
+      rays.push({
+        dx: Math.cos(az) * rad * spd,
+        dy: y * spd,
+        dz: Math.sin(az) * rad * spd * 0.72,
+        col: glint,
+        tipCol: [1.00, 0.96, 0.86],
+        colLate: [0.96, 0.58, 0.26],
+        twPh: R() * TAU,
+        drag: 1.48 + 0.10 * R(),
+        grav: 0.11 + 0.03 * R(),
+        roundBurst: true,
+        kiku: true,
+        ...mkSway(),
+        life: 3.55 + 0.75 * R(),
+        tailSteps: 19
+      });
     }
   } else if (kind === "cross_comet") {
     // Comete diagonali incrociate dai due lati della baia: scie fluide dorate-lavanda
@@ -1377,12 +1379,12 @@ const FIREWORK_ACTS = [
     ]
   },
   {
-    id: "trio", short: "TRI", name: "Trio (3 Palme Alte + Scie dal Ponte Insieme)", color: "#ff6b35",
+    id: "trio", short: "TRI", name: "Trio (3 Dalia Cometa Alte + Scie Ponte Insieme)", color: "#ff6b35",
     shells: [
       { subOffset: 0.00, x:  0.00, y: 0.04, z:  0.06, scale: 0.96, kind: "bridge_fan",     col: [1.00, 0.54, 0.24], seed: 7027, rocketLead: 0.00 },
-      { subOffset: 0.00, x: -0.72, y: 0.66, z: -0.06, scale: 0.94, kind: "palm",           col: [1.00, 0.44, 0.20], seed: 7005, rocketLead: 0.68 },
-      { subOffset: 0.00, x:  0.00, y: 0.80, z:  0.10, scale: 1.06, kind: "palm",           col: [1.00, 0.84, 0.30], seed: 7004, rocketLead: 0.72 },
-      { subOffset: 0.00, x:  0.72, y: 0.66, z: -0.06, scale: 0.94, kind: "palm",           col: [0.26, 0.88, 0.96], seed: 7007, rocketLead: 0.68 }
+      { subOffset: 0.00, x: -0.70, y: 0.64, z: -0.04, scale: 0.90, kind: "palm",           col: [1.00, 0.72, 0.42], seed: 7005, rocketLead: 0.68 },
+      { subOffset: 0.00, x:  0.00, y: 0.72, z:  0.08, scale: 1.02, kind: "palm",           col: [1.00, 0.86, 0.56], seed: 7004, rocketLead: 0.72 },
+      { subOffset: 0.00, x:  0.70, y: 0.64, z: -0.04, scale: 0.90, kind: "palm",           col: [0.98, 0.78, 0.52], seed: 7007, rocketLead: 0.68 }
     ]
   },
   {
