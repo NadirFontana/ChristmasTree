@@ -80,16 +80,40 @@
     text-shadow: 0 0 8px rgba(255, 212, 90, 0.40);
   }
 
-  /* Barra inferiore: telemetria ASCII a sinistra, controlli a destra (come versione precedente!) */
-  .ascii-bar {
+  /* Burger menu ASCII in basso a destra */
+  .burger-wrap {
     position: fixed;
     right: max(12px, env(safe-area-inset-right));
     bottom: max(12px, env(safe-area-inset-bottom));
-    z-index: 30;
+    z-index: 32;
     display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
+    flex-direction: column;
+    align-items: flex-end;
     gap: 6px;
+  }
+  .burger-menu {
+    display: none;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 158px;
+    padding: 6px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+  }
+  .burger-menu.open { display: flex; }
+  .burger-menu .abtn {
+    width: 100%;
+    justify-content: flex-start;
+    padding: 7px 9px;
+    font-size: 11px;
+  }
+  .burger-btn {
+    min-width: 38px;
+    justify-content: center;
+    font-weight: 700;
   }
   .abtn {
     font-family: var(--mono);
@@ -265,15 +289,17 @@
     text-align: center;
   }
 
-  /* Nascondi tutto tranne il pulsante [H] */
+  /* Nascondi tutto tranne il pulsante burger [=] */
   body.clean-ui .scene-nav,
   body.clean-ui .studio,
   body.clean-ui .hint-pill,
-  body.clean-ui .ascii-bar .abtn:not([data-keep]) { display: none !important; }
+  body.clean-ui .burger-menu { display: none !important; }
+  body.clean-ui .burger-btn { opacity: 0.45; }
 
   @media (max-width: 540px) {
     .scene-nav { left: max(8px, env(safe-area-inset-left)); top: max(8px, env(safe-area-inset-top)); padding: 3px; gap: 3px; }
     .scene-nav .sbtn { font-size: 10px; padding: 5px 7px; }
+    .burger-wrap { right: max(8px, env(safe-area-inset-right)); bottom: max(10px, env(safe-area-inset-bottom)); }
     .abtn { font-size: 11px; padding: 6px 8px; }
     .hint-pill { font-size: 10px; padding: 4px 9px; }
     .studio { width: calc(100vw - 24px); padding: 10px 11px; }
@@ -289,15 +315,18 @@
   <a class="sbtn" href="fuochi-2027.html" title="Capodanno e Fuochi 2027 (3)">[3 FUOCHI 2027]</a>
 </nav>
 
-<!-- Toolbar ASCII in basso a destra (come versione precedente) -->
-<div class="ascii-bar">
-  <button class="abtn gold" id="btnStudio" title="Colori e condivisione (C)">[* COLORI]</button>
-  <button class="abtn" id="btnQrMode" title="Trasforma l'albero in QR Code (Q)">[# QR]</button>
-  <button class="abtn" id="btnPause" title="Pausa / Riprendi (Spazio)">[||]</button>
-  <button class="abtn" id="btnReplay" title="Ricomincia (R)">[R]</button>
-  <button class="abtn" id="btnFire" title="Fuoco d'artificio ASCII (F)">[*]</button>
-  <button class="abtn" id="btnSaveQuick" title="Salva immagine PNG (S)">[PNG]</button>
-  <button class="abtn" id="btnHide" data-keep="1" title="Mostra/nascondi controlli (H)">[H]</button>
+<!-- Burger menu ASCII in basso a destra -->
+<div class="burger-wrap" id="burgerWrap">
+  <div class="burger-menu" id="burgerMenu" role="menu" aria-label="Opzioni">
+    <button class="abtn gold" id="btnStudio" title="Colori e condivisione (C)">[* COLORI]</button>
+    <button class="abtn" id="btnQrMode" title="Trasforma l'albero in QR Code (Q)">[# QR]</button>
+    <button class="abtn" id="btnPause" title="Pausa / Riprendi (Spazio)">[||] PAUSA</button>
+    <button class="abtn" id="btnReplay" title="Ricomincia (R)">[R] RICOMINCIA</button>
+    <button class="abtn" id="btnFire" title="Fuoco d'artificio ASCII (F)">[*] FUOCHI</button>
+    <button class="abtn" id="btnSaveQuick" title="Salva immagine PNG (S)">[PNG] SALVA</button>
+    <button class="abtn" id="btnHide" title="Mostra/nascondi controlli (H)">[H] PULITO</button>
+  </div>
+  <button class="abtn burger-btn" id="btnBurger" data-keep="1" aria-expanded="false" aria-controls="burgerMenu" title="Menu opzioni">[=]</button>
 </div>
 
 <!-- Suggerimento interattivo visibile in vista QR -->
@@ -2668,6 +2697,16 @@ const btnQrMode = document.getElementById("btnQrMode");
 const btnToggleQrInner = document.getElementById("btnToggleQrInner");
 const btnPause = document.getElementById("btnPause");
 const hintPill = document.getElementById("hintPill");
+const burgerWrap = document.getElementById("burgerWrap");
+const burgerMenu = document.getElementById("burgerMenu");
+const btnBurger = document.getElementById("btnBurger");
+
+function setBurgerOpen(open) {
+  burgerMenu.classList.toggle("open", open);
+  btnBurger.classList.toggle("active", open);
+  btnBurger.setAttribute("aria-expanded", open ? "true" : "false");
+  btnBurger.textContent = open ? "[x]" : "[=]";
+}
 
 loadColorsFromUrl();
 const S3D = buildTree3D();
@@ -2686,11 +2725,12 @@ if (QS.has("t")) { t = +QS.get("t"); paused = true; }
 if (QS.has("tilt")) { userTilt = clampUserTilt(+QS.get("tilt")); lastInteractMs = performance.now(); }
 if (QS.has("yaw"))  { userYaw = +QS.get("yaw");   lastInteractMs = performance.now(); }
 if (QS.get("panel") === "colors") { studioPanel.classList.add("open"); btnStudio.classList.add("active"); }
+if (QS.get("menu") === "open") setBurgerOpen(true);
 if (QS.has("qr")) {
   qrTarget = +QS.get("qr");
   qrMorph = qrTarget; // per test/screenshot immediato su ?qr=1 o ?qr=0.5
 }
-btnPause.textContent = paused ? "[>]" : "[||]";
+btnPause.textContent = paused ? "[>] RIPRENDI" : "[||] PAUSA";
 updateQrButtons();
 
 function updateQrButtons() {
@@ -2771,7 +2811,7 @@ function render(now) {
 // Controlli
 function togglePause() {
   paused = !paused;
-  btnPause.textContent = paused ? "[>]" : "[||]";
+  btnPause.textContent = paused ? "[>] RIPRENDI" : "[||] PAUSA";
 }
 function replayScene() {
   t = 0; userYaw = 0; userTilt = 0; qrTarget = 0; bursts.length = 0;
@@ -2786,21 +2826,42 @@ function savePng() {
   setStatus("PNG salvato!");
 }
 
-btnQrMode.addEventListener("click", toggleQrMode);
+btnBurger.addEventListener("click", () => {
+  if (document.body.classList.contains("clean-ui")) {
+    document.body.classList.remove("clean-ui");
+    setBurgerOpen(true);
+    return;
+  }
+  if (studioPanel.classList.contains("open")) {
+    studioPanel.classList.remove("open");
+    btnStudio.classList.remove("active");
+    setBurgerOpen(false);
+    return;
+  }
+  setBurgerOpen(!burgerMenu.classList.contains("open"));
+});
+btnQrMode.addEventListener("click", () => { toggleQrMode(); setBurgerOpen(false); });
 btnToggleQrInner.addEventListener("click", toggleQrMode);
 hintPill.addEventListener("click", toggleQrMode);
 
 btnStudio.addEventListener("click", () => {
+  setBurgerOpen(false);
   const open = studioPanel.classList.toggle("open");
   btnStudio.classList.toggle("active", open);
 });
-btnPause.addEventListener("click", togglePause);
-document.getElementById("btnReplay").addEventListener("click", replayScene);
+btnPause.addEventListener("click", () => { togglePause(); setBurgerOpen(false); });
+document.getElementById("btnReplay").addEventListener("click", () => { replayScene(); setBurgerOpen(false); });
 document.getElementById("btnFire").addEventListener("click", () => {
   spawnBurst(Math.round(COLS * (0.20 + Math.random() * 0.60)), Math.round(ROWS * (0.14 + Math.random() * 0.24)));
+  setBurgerOpen(false);
 });
-document.getElementById("btnSaveQuick").addEventListener("click", savePng);
-document.getElementById("btnHide").addEventListener("click", () => document.body.classList.toggle("clean-ui"));
+document.getElementById("btnSaveQuick").addEventListener("click", () => { savePng(); setBurgerOpen(false); });
+document.getElementById("btnHide").addEventListener("click", () => {
+  setBurgerOpen(false);
+  studioPanel.classList.remove("open");
+  btnStudio.classList.remove("active");
+  document.body.classList.toggle("clean-ui");
+});
 document.getElementById("btnSavePng").addEventListener("click", savePng);
 document.getElementById("btnSaveQr").addEventListener("click", () => { exportQrPng(); setStatus("QR PNG 1024px salvato!"); });
 document.getElementById("qrBaseUrl").addEventListener("input", rebuildQRData);
@@ -2813,6 +2874,11 @@ document.getElementById("btnCopyUrl").addEventListener("click", async () => {
     const inp = document.getElementById("qrBaseUrl");
     inp.value = url; inp.select();
     setStatus("Link selezionato: premi Ctrl+C.");
+  }
+});
+document.addEventListener("pointerdown", e => {
+  if (burgerMenu.classList.contains("open") && !burgerWrap.contains(e.target)) {
+    setBurgerOpen(false);
   }
 });
 
@@ -2828,7 +2894,7 @@ addEventListener("keydown", e => {
   if (e.code === "KeyC")   btnStudio.click();
   if (e.code === "KeyH")   document.getElementById("btnHide").click();
   if (e.code === "KeyF")   spawnBurst(Math.round(COLS * (0.20 + Math.random() * 0.60)), Math.round(ROWS * (0.14 + Math.random() * 0.24)));
-  if (e.code === "Escape") { studioPanel.classList.remove("open"); btnStudio.classList.remove("active"); if (qrTarget > 0.5) toggleQrMode(); }
+  if (e.code === "Escape") { setBurgerOpen(false); studioPanel.classList.remove("open"); btnStudio.classList.remove("active"); if (qrTarget > 0.5) toggleQrMode(); }
 });
 
 // Interazione mouse/touch sul canvas:
