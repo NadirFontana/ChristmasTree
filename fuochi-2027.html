@@ -846,7 +846,7 @@ const HANABI_PALETTES = [
 
 function evalRayPos(ry, ta, sc) {
   const k = ry.drag;
-  const kH = ry.keepArc ? k : k * 1.32; // attrito orizzontale piu' deciso: frena lo slancio radiale e poi cade DRITTO!
+  const kH = (ry.keepArc || ry.roundBurst) ? k : k * 1.32; // attrito orizzontale piu' deciso dopo lo scoppio, oppure 1:1 perfettamente tondo per sfere pure!
   const uH = (1 - Math.exp(-kH * ta)) / k;
   const uV = (1 - Math.exp(-k * ta)) / k;
   // Dopo lo scoppio le scintille cadono dritte verso il basso oscillando lievemente (zero deriva laterale!)
@@ -932,25 +932,26 @@ function createShellRays(kind, seed, customCol) {
       });
     }
   } else if (kind === "water_fan") {
-    // Suichuu Hanabi a filo lago (BASSO!): ventaglio piumato bianco-ghiaccio -> ciano -> blu zaffiro, mai bruciato!
-    const N = 148;
+    // Suichuu Hanabi sul lago: cupole ampie e slanciate sopra ponte e montagne (bianco-ghiaccio -> ciano -> blu zaffiro)
+    const N = 156;
     for (let i = 0; i < N; i++) {
       const u = (i + 0.2 + 0.6 * R()) / N;
-      const az = (u - 0.5) * Math.PI * 1.08 + (R() - 0.5) * 0.06;
-      const elev = Math.asin(Math.pow(R(), 0.74));
-      const spd = 0.58 + 0.52 * R();
+      const az = (u - 0.5) * Math.PI * 1.06 + (R() - 0.5) * 0.06;
+      const elev = Math.asin(Math.pow(R(), 0.64));
+      const spd = 0.68 + 0.54 * R();
       const cosE = Math.cos(elev);
       rays.push({
-        dx: Math.sin(az) * cosE * spd * 1.48,
-        dy: Math.sin(elev) * spd * 0.98 + 0.05,
+        dx: Math.sin(az) * cosE * spd * 1.36,
+        dy: Math.sin(elev) * spd * 1.26 + 0.16,
         dz: Math.cos(az) * cosE * spd * 0.32,
         col: i % 3 === 0 ? [0.90, 0.97, 1.00] : [0.36, 0.86, 1.00],
         colLate: [0.16, 0.46, 1.00],
         twPh: R() * TAU,
-        drag: 1.72 + 0.34 * R(),
-        grav: 0.15 + 0.05 * R(),
-        life: 3.10 + 0.90 * R(),
-        tailSteps: 13
+        drag: 1.54 + 0.30 * R(),
+        grav: 0.17 + 0.05 * R(),
+        ...mkSway(),
+        life: 3.30 + 0.90 * R(),
+        tailSteps: 14
       });
     }
   } else if (kind === "senrin_cloud") {
@@ -974,28 +975,29 @@ function createShellRays(kind, seed, customCol) {
       subBlooms.push({ ox, oy, oz, delay: 0.06 + R() * 1.45, col: scol, life: 2.45 + 0.50 * R(), rays: sRays });
     }
   } else if (kind === "cobalt_veil") {
-    // Tempesta Cobalto & Zaffiro (Hanabi naturale stile Video 5!): cortina blu elettrico organica + anello d'aureola soffice!
-    const N = 155;
+    // Sfere Cobalto & Zaffiro perfettamente rotonde e organiche con nucleo perla e scie scintillanti!
+    const N = 152;
     const baseC = customCol || [0.20, 0.56, 1.00];
     for (let i = 0; i < N; i++) {
       const y = 1 - (i / (N - 1)) * 2;
       const rad = Math.sqrt(Math.max(0, 1 - y * y));
-      const th = i * 2.3999632 + (R() - 0.5) * 0.30;
-      const isOuter = i < N * 0.68;
-      const spd = isOuter ? (0.78 + 0.36 * R()) : (0.36 + 0.16 * R());
+      const th = i * 2.3999632 + (R() - 0.5) * 0.22;
+      const isOuter = i < N * 0.78;
+      const spd = isOuter ? (0.94 + 0.16 * R()) : (0.42 + 0.10 * R());
       const longTail = isOuter && i % 3 === 0;
       rays.push({
-        dx: Math.cos(th) * rad * spd * 1.18,
-        dy: y * spd * 0.90 + 0.06,
-        dz: Math.sin(th) * rad * spd * 0.72,
-        col: isOuter ? (i % 4 === 0 ? [0.68, 0.92, 1.00] : baseC) : [0.84, 0.88, 1.00],
+        dx: Math.cos(th) * rad * spd,
+        dy: y * spd,
+        dz: Math.sin(th) * rad * spd,
+        col: isOuter ? (i % 4 === 0 ? [0.68, 0.92, 1.00] : baseC) : [0.84, 0.90, 1.00],
         colLate: [0.54, 0.34, 1.00],
         twPh: R() * TAU,
-        drag: 1.42 + 0.36 * R(),
-        grav: longTail ? (0.26 + 0.08 * R()) : (0.18 + 0.05 * R()),
+        drag: 1.72 + 0.16 * R(),
+        grav: longTail ? (0.24 + 0.06 * R()) : (0.16 + 0.03 * R()),
+        roundBurst: true,
         ...mkSway(),
-        life: longTail ? (4.80 + 1.80 * R()) : (3.10 + 0.75 * R()),
-        tailSteps: longTail ? 16 : 11,
+        life: longTail ? (4.60 + 1.60 * R()) : (3.00 + 0.65 * R()),
+        tailSteps: longTail ? 15 : 10,
         weeping: longTail
       });
     }
@@ -1300,11 +1302,11 @@ const FIREWORK_ACTS = [
     ]
   },
   {
-    id: "acqua", short: "ACQ", name: "Acqua (Triple Cupole Basse sul Lago)", color: "#78e4ff",
+    id: "acqua", short: "ACQ", name: "Acqua (Triple Cupole sul Lago)", color: "#78e4ff",
     shells: [
-      { subOffset: 0.00, x:  0.00, y: 0.02, z:  0.04, scale: 1.18, kind: "water_fan",      col: [0.56, 0.90, 1.00], seed: 7010, rocketLead: 0.00 },
-      { subOffset: 0.26, x: -0.68, y: 0.02, z: -0.04, scale: 0.88, kind: "water_fan",      col: [0.34, 0.82, 1.00], seed: 7020, rocketLead: 0.00 },
-      { subOffset: 0.42, x:  0.68, y: 0.02, z: -0.04, scale: 0.88, kind: "water_fan",      col: [0.34, 0.82, 1.00], seed: 7021, rocketLead: 0.00 }
+      { subOffset: 0.00, x:  0.00, y: 0.06, z:  0.04, scale: 1.24, kind: "water_fan",      col: [0.56, 0.90, 1.00], seed: 7010, rocketLead: 0.00 },
+      { subOffset: 0.24, x: -0.68, y: 0.05, z: -0.04, scale: 0.96, kind: "water_fan",      col: [0.34, 0.82, 1.00], seed: 7020, rocketLead: 0.00 },
+      { subOffset: 0.38, x:  0.68, y: 0.05, z: -0.04, scale: 0.96, kind: "water_fan",      col: [0.34, 0.82, 1.00], seed: 7021, rocketLead: 0.00 }
     ]
   },
   {
@@ -1316,32 +1318,30 @@ const FIREWORK_ACTS = [
     ]
   },
   {
-    id: "cobalto", short: "COB", name: "Cobalto (Tempesta Zaffiro & Vortici)", color: "#3378ff",
+    id: "cobalto", short: "COB", name: "Cobalto (3 Sfere Zaffiro in Alto)", color: "#3378ff",
     shells: [
-      { subOffset: 0.00, x:  0.00, y: 0.68, z:  0.08, scale: 1.12, kind: "cobalt_veil",    col: [0.22, 0.60, 1.00], seed: 7012, rocketLead: 0.72 },
-      { subOffset: 0.28, x: -0.72, y: 0.50, z: -0.06, scale: 0.82, kind: "cobalt_veil",    col: [0.64, 0.48, 1.00], seed: 7013, rocketLead: 0.65 },
-      { subOffset: 0.42, x:  0.72, y: 0.56, z: -0.06, scale: 0.82, kind: "cobalt_veil",    col: [0.24, 0.82, 1.00], seed: 7024, rocketLead: 0.65 },
-      { subOffset: 0.60, x: -0.40, y: 0.22, z:  0.10, scale: 0.68, kind: "cobalt_swirl",   col: [0.24, 0.68, 1.00], seed: 7025, rocketLead: 0.42 },
-      { subOffset: 0.74, x:  0.40, y: 0.22, z:  0.10, scale: 0.68, kind: "cobalt_swirl",   col: [0.72, 0.54, 1.00], seed: 7026, rocketLead: 0.42 }
+      { subOffset: 0.00, x:  0.00, y: 0.70, z:  0.08, scale: 1.12, kind: "cobalt_veil",    col: [0.22, 0.60, 1.00], seed: 7012, rocketLead: 0.72 },
+      { subOffset: 0.24, x: -0.72, y: 0.56, z: -0.06, scale: 0.86, kind: "cobalt_veil",    col: [0.64, 0.48, 1.00], seed: 7013, rocketLead: 0.65 },
+      { subOffset: 0.36, x:  0.72, y: 0.58, z: -0.06, scale: 0.86, kind: "cobalt_veil",    col: [0.24, 0.82, 1.00], seed: 7024, rocketLead: 0.65 }
     ]
   },
   {
-    id: "trio", short: "TRI", name: "Trio (Ventaglio Ponte + 3 Palme Alte)", color: "#ff6b35",
+    id: "trio", short: "TRI", name: "Trio (3 Palme Alte + Scie dal Ponte Insieme)", color: "#ff6b35",
     shells: [
       { subOffset: 0.00, x:  0.00, y: 0.04, z:  0.06, scale: 0.96, kind: "bridge_fan",     col: [1.00, 0.54, 0.24], seed: 7027, rocketLead: 0.00 },
-      { subOffset: 0.40, x: -0.72, y: 0.66, z: -0.06, scale: 0.94, kind: "palm",           col: [1.00, 0.44, 0.20], seed: 7005, rocketLead: 0.66 },
-      { subOffset: 0.58, x:  0.00, y: 0.80, z:  0.10, scale: 1.06, kind: "palm",           col: [1.00, 0.84, 0.30], seed: 7004, rocketLead: 0.74 },
-      { subOffset: 0.76, x:  0.72, y: 0.66, z: -0.06, scale: 0.94, kind: "palm",           col: [0.26, 0.88, 0.96], seed: 7007, rocketLead: 0.66 }
+      { subOffset: 0.00, x: -0.72, y: 0.66, z: -0.06, scale: 0.94, kind: "palm",           col: [1.00, 0.44, 0.20], seed: 7005, rocketLead: 0.68 },
+      { subOffset: 0.00, x:  0.00, y: 0.80, z:  0.10, scale: 1.06, kind: "palm",           col: [1.00, 0.84, 0.30], seed: 7004, rocketLead: 0.72 },
+      { subOffset: 0.00, x:  0.72, y: 0.66, z: -0.06, scale: 0.94, kind: "palm",           col: [0.26, 0.88, 0.96], seed: 7007, rocketLead: 0.68 }
     ]
   },
   {
-    id: "strobo", short: "STR", name: "Strobo (Comete Incrociate & Braci Rubino)", color: "#b855ff",
+    id: "strobo", short: "STR", name: "Strobo (Esplosione & Comete Incrociate Dopo)", color: "#b855ff",
     shells: [
-      { subOffset: 0.00, x: -0.84, y: 0.08, z:  0.04, scale: 0.94, kind: "cross_comet",    col: [1.00, 0.90, 0.64], seed: 7028, rocketLead: 0.00 },
-      { subOffset: 0.08, x:  0.84, y: 0.08, z:  0.04, scale: 0.94, kind: "cross_comet",    col: [0.90, 0.68, 1.00], seed: 7029, rocketLead: 0.00 },
-      { subOffset: 0.52, x: -0.62, y: 0.60, z: -0.04, scale: 0.90, kind: "strobe_cascade", col: null,               seed: 7014, rocketLead: 0.62 },
-      { subOffset: 0.70, x:  0.00, y: 0.76, z:  0.06, scale: 1.02, kind: "strobe_cascade", col: null,               seed: 7030, rocketLead: 0.70 },
-      { subOffset: 0.88, x:  0.62, y: 0.60, z: -0.04, scale: 0.90, kind: "strobe_cascade", col: null,               seed: 7031, rocketLead: 0.62 }
+      { subOffset: 0.00, x: -0.62, y: 0.60, z: -0.04, scale: 0.90, kind: "strobe_cascade", col: null,               seed: 7014, rocketLead: 0.62 },
+      { subOffset: 0.14, x:  0.00, y: 0.76, z:  0.06, scale: 1.02, kind: "strobe_cascade", col: null,               seed: 7030, rocketLead: 0.70 },
+      { subOffset: 0.28, x:  0.62, y: 0.60, z: -0.04, scale: 0.90, kind: "strobe_cascade", col: null,               seed: 7031, rocketLead: 0.62 },
+      { subOffset: 0.72, x: -0.84, y: 0.08, z:  0.04, scale: 0.94, kind: "cross_comet",    col: [1.00, 0.90, 0.64], seed: 7028, rocketLead: 0.00 },
+      { subOffset: 0.82, x:  0.84, y: 0.08, z:  0.04, scale: 0.94, kind: "cross_comet",    col: [0.90, 0.68, 1.00], seed: 7029, rocketLead: 0.00 }
     ]
   },
   {
