@@ -1,10 +1,14 @@
-# Buon Natale — ASCII 3D
+# Buon Natale & Buon Anno 2027 — ASCII 3D
 
-Cartolina natalizia interattiva 100% in stile ASCII 3D, full-screen e responsive, senza dipendenze esterne. Include due pagine:
+Cartolina festiva interattiva 100% in stile ASCII 3D, full-screen e responsive, senza dipendenze esterne. Include **tre scene** collegate da una barra unificata in alto a sinistra (`[1 ALBERO]` · `[2 BABBO]` · `[3 FUOCHI 2027]`, anche da tastiera con `1`, `2`, `3`):
 - **`index.html`** — Albero di Natale 3D con stella, Babbo Natale con renne in orbita e morphing QR Code.
 - **`babbo-natale.html`** — Scenetta 3D dedicata solo a **Babbo Natale sulla slitta** (con filo di lucine natalizie a 4 circuiti) e **Rudolph** articolato dal naso rosso luminoso, con la stessa scritta 3D **"Buon Natale"** e lo stesso sfondo invernale di `index.html`; nel loop con transizioni fluide $C^2$ si alternano 2 spettacoli 3D (i fuochi d'artificio sono indipendenti e non triggerano animazioni):
   1. **Volo Celeste & Cascata di Regali Luminosi**: volo celeste bancato in 3D con Rudolph al galoppo aereo articolato; 5 pacchetti 3D scendono dolcemente sul villaggio alpino sospesi a paracadute di stelle dorate.
   2. **Il Faro di Rudolph, la Stella di Natale & "Oh! Oh! Oh!"**: Rudolph si impenna con grazia araldica irradiando dal naso un fascio volumetrico caldo nel cielo, mentre Babbo Natale solleva la Stella di Natale 3D sfaccettata che riflette luce d'oro sulla slitta e ride dicendo **"Oh!" "Oh!" "Oh!"** nello stesso stile corsivo 3D con lucine a 4 circuiti di **"Buon Natale"**, in scia dietro di sé.
+- **`fuochi-2027.html`** — Spettacolo pirotecnico digitale **Buon Anno 2027** in stile Hanabi ASCII 3D:
+  - **Countdown iniziale `3 · 2 · 1`** in oro 3D sopra il ponte sospeso, i picchi alpini e il lago notturno.
+  - **Allo scadere (Mezzanotte)**: compaiono immediatamente **"Buon Anno"** (in calligrafia corsiva 3D con lucine a 4 circuiti) e **"2027"** dorato 3D, accompagnati dal grande crisantemo *Kamuro* con peonie multicolori interne e pioggia d'oro.
+  - **Loop coreografato da 28 secondi**: cupola semicircolare sull'acqua (*Suichuu Hanabi*) che si completa in un cerchio pieno col riflesso sul lago, nuvola *Senrin* di 24 mini-fiori multicolori, tempesta blu cobalto con anello luminoso bianco-lavanda, trio simmetrico, muro panoramico di broccato d'oro con flash stroboscopici e pioggia rubino-magenta, e doppi salici piangenti dorati. Montagne illuminate dinamicamente dai lampi e riflessi in tempo reale sul lago increspato.
 
 ## Funzionalità
 - **Albero di Natale 3D in ASCII** con cono di solo albero a punta affilata e stella 3D a 5 punte poggiata direttamente in cima, rotazione orizzontale a 360° con inclinazione verticale controllata e ritorno automatico alla posizione iniziale dopo 7 secondi di inattività.
