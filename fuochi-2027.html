@@ -955,62 +955,99 @@ function createShellRays(kind, seed, customCol) {
       });
     }
   } else if (kind === "senrin_cloud") {
-    // Senrin Mille Fiori: sciame organico di 15 mini-crisantemi delicati ben distribuiti senza grumi!
-    const M = 15;
+    // Senrin Mille Fiori: ogni razzo sale con la sua scia, esplode lanciando 8 comete luminose che poi RI-ESPLODONO in fiorellini colorati!
+    const M = 8;
     for (let s = 0; s < M; s++) {
-      const gx = ((s % 5) + 0.25 + 0.50 * R()) / 5 - 0.5;
-      const gy = (Math.floor(s / 5) + 0.25 + 0.50 * R()) / 3 - 0.5;
-      const ox = gx * 1.55;
-      const oy = gy * 0.92;
-      const oz = (R() - 0.5) * 0.42;
+      const y = 1 - ((s + 0.5) / M) * 2;
+      const rad = Math.sqrt(Math.max(0.15, 1 - y * y));
+      const ang = s * 2.3999632 + (R() - 0.5) * 0.45;
+      const spd = 0.78 + 0.46 * R();
+      const splitT = 0.48 + 0.52 * R();
       const scol = HANABI_PALETTES[(s + Math.floor(seed)) % HANABI_PALETTES.length];
+      // Cometa figlia visibile che parte dall'esplosione madre e vola fino al punto di ri-esplosione!
+      rays.push({
+        dx: Math.cos(ang) * rad * spd * 1.15,
+        dy: y * spd * 0.82 + 0.18,
+        dz: Math.sin(ang) * rad * spd * 0.55,
+        col: [1.00, 0.94, 0.74],
+        colLate: scol,
+        twPh: R() * TAU,
+        drag: 1.24 + 0.22 * R(),
+        grav: 0.20,
+        keepArc: true,
+        splitAt: splitT,
+        ...mkSway(),
+        life: splitT + 0.18,
+        tailSteps: 16
+      });
+      // Fiorellino piu' piccolo che RI-ESPLODE esattamente sulla punta della cometa figlia!
       const sRays = [];
       for (let j = 0; j < 26; j++) {
-        const y = 1 - (j / 25) * 2;
-        const rad = Math.sqrt(Math.max(0, 1 - y * y));
-        const th = j * 2.3999632 + (R() - 0.5) * 0.34;
-        const spd = 0.32 + 0.20 * R();
-        sRays.push({ dx: Math.cos(th) * rad * spd, dy: y * spd, dz: Math.sin(th) * rad * spd, twPh: R() * TAU });
+        const sy = 1 - (j / 25) * 2;
+        const srad = Math.sqrt(Math.max(0, 1 - sy * sy));
+        const sth = j * 2.3999632 + (R() - 0.5) * 0.34;
+        const sspd = 0.34 + 0.20 * R();
+        sRays.push({ dx: Math.cos(sth) * srad * sspd, dy: sy * sspd, dz: Math.sin(sth) * srad * sspd, twPh: R() * TAU });
       }
-      subBlooms.push({ ox, oy, oz, delay: 0.06 + R() * 1.45, col: scol, life: 2.45 + 0.50 * R(), rays: sRays });
+      subBlooms.push({
+        parentIdx: s,
+        ox: 0, oy: 0, oz: 0,
+        delay: splitT,
+        col: scol,
+        life: 2.55 + 0.65 * R(),
+        rays: sRays
+      });
     }
-  } else if (kind === "cobalt_veil") {
-    // Sfere Cobalto & Zaffiro perfettamente rotonde e organiche con nucleo perla e scie scintillanti!
-    const N = 152;
-    const baseC = customCol || [0.20, 0.56, 1.00];
+  } else if (kind === "kiku_sphere") {
+    // Crisantemo Kiku completamente tondo (come foto di riferimento!): raggi dritti finissimi a raggiera + punte gioiello luminose!
+    // Supporta 3 palette distinte passate via customCol = { trail, tip, accent }!
+    const pal = (customCol && customCol.trail) ? customCol : {
+      trail:  [0.64, 0.84, 1.00],
+      tip:    [0.24, 0.68, 1.00],
+      accent: [1.00, 0.90, 0.54]
+    };
+    const N = 112;
     for (let i = 0; i < N; i++) {
-      const y = 1 - (i / (N - 1)) * 2;
+      const y = 1 - ((i + 0.5) / N) * 2;
       const rad = Math.sqrt(Math.max(0, 1 - y * y));
-      const th = i * 2.3999632 + (R() - 0.5) * 0.22;
-      const isOuter = i < N * 0.78;
-      const spd = isOuter ? (0.94 + 0.16 * R()) : (0.42 + 0.10 * R());
-      const longTail = isOuter && i % 3 === 0;
+      const th = i * 2.3999632 + (R() - 0.5) * 0.14;
+      const isAccent = (i % 7 === 0);
+      const isInnerJewel = (i % 5 === 2);
+      const spd = isAccent ? (1.06 + 0.08 * R()) : isInnerJewel ? (0.66 + 0.12 * R()) : (0.94 + 0.10 * R());
       rays.push({
         dx: Math.cos(th) * rad * spd,
         dy: y * spd,
         dz: Math.sin(th) * rad * spd,
-        col: isOuter ? (i % 4 === 0 ? [0.68, 0.92, 1.00] : baseC) : [0.84, 0.90, 1.00],
-        colLate: [0.54, 0.34, 1.00],
+        col: pal.trail,
+        tipCol: isAccent ? pal.accent : pal.tip,
         twPh: R() * TAU,
-        drag: 1.72 + 0.16 * R(),
-        grav: longTail ? (0.24 + 0.06 * R()) : (0.16 + 0.03 * R()),
+        drag: 1.56 + 0.08 * R(),
+        grav: 0.085 + 0.02 * R(),
         roundBurst: true,
+        kiku: true,
         ...mkSway(),
-        life: longTail ? (4.60 + 1.60 * R()) : (3.00 + 0.65 * R()),
-        tailSteps: longTail ? 15 : 10,
-        weeping: longTail
+        life: 3.30 + 0.65 * R(),
+        tailSteps: 22
       });
     }
-    for (let i = 0; i < 48; i++) {
-      const pIdx = Math.floor(R() * N);
-      strobes.push({
-        parentIdx: pIdx,
-        delay: 0.60 + R() * 1.65,
-        life: 1.75 + R() * 0.80,
-        freq: 14 + R() * 10,
-        ph: R() * TAU,
-        fall: 0.09 + 0.04 * R(),
-        col: R() < 0.45 ? [0.86, 0.96, 1.00] : [0.34, 0.72, 1.00]
+    // Morbido bagliore centrale del cuore (non appesantito in basso)
+    for (let i = 0; i < 20; i++) {
+      const y = 1 - ((i + 0.5) / 20) * 2;
+      const rad = Math.sqrt(Math.max(0, 1 - y * y));
+      const th = i * 2.3999632;
+      const spd = 0.22 + 0.06 * R();
+      rays.push({
+        dx: Math.cos(th) * rad * spd,
+        dy: y * spd,
+        dz: Math.sin(th) * rad * spd,
+        col: pal.tip,
+        tipCol: [1.00, 0.96, 0.90],
+        twPh: R() * TAU,
+        drag: 1.85,
+        grav: 0.06,
+        roundBurst: true,
+        life: 1.65 + 0.30 * R(),
+        tailSteps: 7
       });
     }
   } else if (kind === "cobalt_swirl") {
@@ -1310,19 +1347,33 @@ const FIREWORK_ACTS = [
     ]
   },
   {
-    id: "senrin", short: "SEN", name: "Senrin (Mille Fiori su Tutto il Cielo)", color: "#ff4588",
+    id: "senrin", short: "SEN", name: "Senrin (Scie in Salita & Ri-esplosioni)", color: "#ff4588",
     shells: [
-      { subOffset: 0.00, x: -0.56, y: 0.34, z:  0.00, scale: 0.96, kind: "senrin_cloud",   col: [1.00, 0.40, 0.68], seed: 7011, rocketLead: 0.55 },
-      { subOffset: 0.22, x:  0.00, y: 0.74, z:  0.06, scale: 1.08, kind: "senrin_cloud",   col: [0.28, 0.92, 1.00], seed: 7022, rocketLead: 0.68 },
-      { subOffset: 0.44, x:  0.56, y: 0.44, z: -0.04, scale: 0.96, kind: "senrin_cloud",   col: [1.00, 0.80, 0.34], seed: 7023, rocketLead: 0.58 }
+      { subOffset: 0.00, x: -0.72, y: 0.42, z: -0.04, scale: 0.88, kind: "senrin_cloud",   col: [1.00, 0.40, 0.68], seed: 7011, rocketLead: 0.62 },
+      { subOffset: 0.16, x: -0.34, y: 0.66, z:  0.04, scale: 0.96, kind: "senrin_cloud",   col: [0.28, 0.92, 1.00], seed: 7022, rocketLead: 0.72 },
+      { subOffset: 0.28, x:  0.00, y: 0.78, z:  0.08, scale: 1.04, kind: "senrin_cloud",   col: [1.00, 0.82, 0.34], seed: 7023, rocketLead: 0.78 },
+      { subOffset: 0.42, x:  0.34, y: 0.64, z:  0.04, scale: 0.96, kind: "senrin_cloud",   col: [0.76, 0.44, 1.00], seed: 7039, rocketLead: 0.72 },
+      { subOffset: 0.56, x:  0.72, y: 0.44, z: -0.04, scale: 0.88, kind: "senrin_cloud",   col: [0.28, 0.96, 0.58], seed: 7040, rocketLead: 0.62 }
     ]
   },
   {
-    id: "cobalto", short: "COB", name: "Cobalto (3 Sfere Zaffiro in Alto)", color: "#3378ff",
+    id: "cobalto", short: "COB", name: "Cobalto (3 Crisantemi Tondi in 3 Palette)", color: "#3378ff",
     shells: [
-      { subOffset: 0.00, x:  0.00, y: 0.70, z:  0.08, scale: 1.12, kind: "cobalt_veil",    col: [0.22, 0.60, 1.00], seed: 7012, rocketLead: 0.72 },
-      { subOffset: 0.24, x: -0.72, y: 0.56, z: -0.06, scale: 0.86, kind: "cobalt_veil",    col: [0.64, 0.48, 1.00], seed: 7013, rocketLead: 0.65 },
-      { subOffset: 0.36, x:  0.72, y: 0.58, z: -0.06, scale: 0.86, kind: "cobalt_veil",    col: [0.24, 0.82, 1.00], seed: 7024, rocketLead: 0.65 }
+      {
+        subOffset: 0.00, x:  0.00, y: 0.50, z:  0.06, scale: 1.04, kind: "kiku_sphere", seed: 7012, rocketLead: 0.68,
+        col: [0.24, 0.68, 1.00],
+        palette: { trail: [0.56, 0.84, 1.00], tip: [0.20, 0.62, 1.00], accent: [1.00, 0.90, 0.48] }
+      },
+      {
+        subOffset: 0.22, x: -0.70, y: 0.42, z: -0.04, scale: 0.86, kind: "kiku_sphere", seed: 7013, rocketLead: 0.60,
+        col: [1.00, 0.30, 0.56],
+        palette: { trail: [1.00, 0.72, 0.54], tip: [1.00, 0.20, 0.50], accent: [0.32, 0.98, 0.62] }
+      },
+      {
+        subOffset: 0.34, x:  0.70, y: 0.44, z: -0.04, scale: 0.86, kind: "kiku_sphere", seed: 7024, rocketLead: 0.60,
+        col: [0.78, 0.42, 1.00],
+        palette: { trail: [0.96, 0.82, 0.62], tip: [0.76, 0.34, 1.00], accent: [0.24, 0.94, 0.96] }
+      }
     ]
   },
   {
@@ -1366,7 +1417,7 @@ const FIREWORK_ACTS = [
   }
 ].map(act => ({
   ...act,
-  shells: act.shells.map(s => ({ ...s, data: createShellRays(s.kind, s.seed, s.col) }))
+  shells: act.shells.map(s => ({ ...s, data: createShellRays(s.kind, s.seed, s.palette || s.col) }))
 }));
 
 // Scheduler a ritmo rigorosamente fisso (ACT_INTERVAL = 4.20s) con coda ordinata (1, 2, 3...), UNDO e RANDOMIZER:
@@ -1614,27 +1665,6 @@ function drawSculptedText(Sgn, curT, vis, opts = {}) {
   };
 
   if (explodeSpread < 0.25) {
-    // Leggero cuscinetto scuro attorno ai glifi della scritta cosi' "BUON ANNO 2027" resta nitido anche con fuochi pieni dietro!
-    if (vis > 0.35) {
-      const dimF = 1 - 0.78 * vis;
-      for (let i = 0; i < Sgn.cells.length; i++) {
-        const pt = Sgn.cells[i];
-        for (let dr = -1; dr <= 1; dr++) {
-          const rr = pt.r + dr;
-          if (rr < 1 || rr >= HORIZON_ROW - 1) continue;
-          for (let dc = -1; dc <= 1; dc++) {
-            const cc = pt.c + dc;
-            if (cc < 1 || cc >= COLS - 1) continue;
-            const ci = rr * COLS + cc;
-            if (chars[ci]) {
-              cols[ci * 3]     *= dimF;
-              cols[ci * 3 + 1] *= dimF;
-              cols[ci * 3 + 2] *= dimF;
-            }
-          }
-        }
-      }
-    }
     const eVis = vis * (1 - explodeSpread * 4);
     for (let i = 0; i < Sgn.side2.length; i++) {
       const pt = Sgn.side2[i];
@@ -1750,7 +1780,7 @@ function renderHanabiShell(shell, age, projectLocal, anchorPos, flashAcc) {
 
   // Flash iniziale caldo al centro della detonazione (0 .. 0.45s) + contributo luce dinamica sulle montagne!
   const cpr = projectLocal(shell, 0, 0, 0);
-  if (age < 0.45 && shell.kind !== "senrin_cloud") {
+  if (age < 0.45) {
     const fl = (1 - age / 0.45) ** 2;
     for (let dr = -2; dr <= 2; dr++) {
       for (let dc = -3; dc <= 3; dc++) {
@@ -1770,7 +1800,9 @@ function renderHanabiShell(shell, age, projectLocal, anchorPos, flashAcc) {
     const ry = D.rays[i];
     if (age > ry.life) continue;
     const lifeFrac = age / ry.life;
-    const fade = birthEnv * ((1 - lifeFrac) ** (ry.weeping ? 1.32 : 1.25));
+    const fade = ry.splitAt !== undefined
+      ? birthEnv * (age <= ry.splitAt ? 1.05 : Math.max(0, 1 - (age - ry.splitAt) / Math.max(0.08, ry.life - ry.splitAt)))
+      : birthEnv * ((1 - lifeFrac) ** (ry.weeping ? 1.32 : 1.25));
     if (fade < 0.03) continue;
 
     const baseCol = ry.col || goldC;
@@ -1785,7 +1817,7 @@ function renderHanabiShell(shell, age, projectLocal, anchorPos, flashAcc) {
     const steps = ry.tailSteps;
     const dtStep = ry.weeping
       ? (0.035 + 0.044 * smoother((age - 1.10) / 1.80))
-      : 0.035;
+      : ry.kiku ? 0.048 : 0.035;
     let prevPr = null;
     for (let s = 0; s < steps; s++) {
       const ta = age - s * dtStep;
@@ -1796,15 +1828,18 @@ function renderHanabiShell(shell, age, projectLocal, anchorPos, flashAcc) {
 
       const hFade = softHorizon(pr.r);
       if (hFade <= 0.02) { prevPr = pr; continue; }
-      const tFade = (1 - s / steps) ** 1.18;
+      const tFade = (1 - s / steps) ** (ry.kiku ? 0.92 : 1.18);
       const twinkle = (lifeFrac > 0.36) ? (0.56 + 0.44 * Math.sin(age * 13.5 + ry.twPh + s * 0.95)) : 1.0;
-      const lum = fade * hFade * tFade * twinkle * (s === 0 ? 1.30 : 0.76);
+      const headBoost = ry.kiku ? (s === 0 ? 1.55 : s === 1 ? 1.12 : 0.56) : (s === 0 ? 1.30 : 0.76);
+      const lum = fade * hFade * tFade * twinkle * headBoost;
       if (lum >= 0.035) {
-        const hot = (s === 0 && lifeFrac < 0.34) ? (0.42 * (1 - lifeFrac / 0.34)) : 0;
+        const useTip = ry.tipCol && s <= 1;
+        const cSrc = useTip ? ry.tipCol : col;
+        const hot = (s === 0 && lifeFrac < 0.34) ? ((ry.kiku ? 0.24 : 0.42) * (1 - lifeFrac / 0.34)) : 0;
         const coolTail = s / steps;
-        const cr = Math.min(1, col[0] * (1 - hot) + hot);
-        const cg = Math.min(1, (col[1] * (1 - coolTail * 0.20)) * (1 - hot) + hot * 0.96);
-        const cb = Math.min(1, (col[2] * (1 - coolTail * 0.34)) * (1 - hot) + hot * 0.88);
+        const cr = Math.min(1, cSrc[0] * (1 - hot) + hot);
+        const cg = Math.min(1, (cSrc[1] * (1 - coolTail * 0.18)) * (1 - hot) + hot * 0.96);
+        const cb = Math.min(1, (cSrc[2] * (1 - coolTail * 0.30)) * (1 - hot) + hot * 0.88);
         if (prevPr) addSparkLine(pr.c, pr.r, prevPr.c, prevPr.r, lum, cr, cg, cb);
         else addSpark(pr.c, pr.r, lum, cr, cg, cb);
       }
@@ -1812,16 +1847,28 @@ function renderHanabiShell(shell, age, projectLocal, anchorPos, flashAcc) {
     }
   }
 
-  // 3. Peonie multicolori annidate (Grand Kamuro & Senrin Mille Fiori — dopo lo scoppio cadono dritte oscillando lievemente!)
+  // 3. Peonie multicolori annidate & ri-esplosioni figlie (Grand Kamuro & Senrin — dopo lo scoppio cadono dritte oscillando lievemente!)
   for (let b = 0; b < D.subBlooms.length; b++) {
     const sb = D.subBlooms[b];
     const sbLife = sb.life || 2.35;
     const sa = age - sb.delay;
     if (sa < 0 || sa > sbLife) continue;
     const fade = smoother(sa / 0.12) * ((1 - sa / sbLife) ** 1.25);
-    const cx = sb.ox * sc;
-    const cy = sb.oy * sc - 0.12 * sa * sc;
-    const cz = sb.oz * sc;
+    let cx, cy, cz;
+    if (sb.parentIdx !== undefined && D.rays[sb.parentIdx]) {
+      const [bx, by, bz] = evalRayPos(D.rays[sb.parentIdx], sb.delay, sc);
+      cx = bx;
+      cy = by - 0.12 * sa * sc;
+      cz = bz;
+    } else {
+      cx = sb.ox * sc;
+      cy = sb.oy * sc - 0.12 * sa * sc;
+      cz = sb.oz * sc;
+    }
+    if (sa < 0.24 && sb.parentIdx !== undefined) {
+      const fPr = projectLocal(shell, cx, cy, cz);
+      addSpark(fPr.c, fPr.r, (1 - sa / 0.24) * 1.15, 1.0, 0.96, 0.86);
+    }
     for (let j = 0; j < sb.rays.length; j++) {
       const rj = sb.rays[j];
       let prev = null;
