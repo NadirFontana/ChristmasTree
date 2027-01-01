@@ -846,18 +846,23 @@ const HANABI_PALETTES = [
 
 function evalRayPos(ry, ta, sc) {
   const k = ry.drag;
-  const e = Math.exp(-k * ta);
-  const u = (1 - e) / k;
-  // Brezza notturna organica sulle code lente + attrito aerodinamico con velocita' terminale continua
-  const drift = (ry.drift || 0) * Math.max(0, ta - 0.65) * Math.max(0, ta - 0.65) * 0.045;
-  let lx = (ry.ox || 0) + ry.dx * u + drift;
-  let ly = (ry.oy || 0) + ry.dy * u - (ry.grav / k) * (ta - u);
-  let lz = (ry.oz || 0) + ry.dz * u;
+  const kH = ry.keepArc ? k : k * 1.32; // attrito orizzontale piu' deciso: frena lo slancio radiale e poi cade DRITTO!
+  const uH = (1 - Math.exp(-kH * ta)) / k;
+  const uV = (1 - Math.exp(-k * ta)) / k;
+  // Dopo lo scoppio le scintille cadono dritte verso il basso oscillando lievemente (zero deriva laterale!)
+  const fallEnv = smoother((ta - 0.45) / 0.75);
+  const swayAmp = (ry.swayAmp !== undefined ? ry.swayAmp : 0.020) * fallEnv;
+  const swayFreq = ry.swayFreq || 2.15;
+  const sway = swayAmp * Math.sin(ta * swayFreq + (ry.twPh || 0));
+  let lx = (ry.ox || 0) + ry.dx * uH + sway;
+  let ly = (ry.oy || 0) + ry.dy * uV - (ry.grav / k) * (ta - uV);
+  let lz = (ry.oz || 0) + ry.dz * uH;
   if (ry.swirl) {
-    const ang = ry.swirl * ta * Math.exp(-0.52 * ta);
+    const ang = ry.swirl * ta * Math.exp(-0.78 * ta);
     const ca = Math.cos(ang), sa = Math.sin(ang);
-    const nx = lx * ca - ly * sa;
-    const ny = lx * sa + ly * ca;
+    const baseX = lx - sway;
+    const nx = baseX * ca - ly * sa + sway;
+    const ny = baseX * sa + ly * ca;
     lx = nx; ly = ny;
   }
   return [lx * sc, ly * sc, lz * sc];
@@ -869,10 +874,10 @@ function createShellRays(kind, seed, customCol) {
   const subBlooms = [];
   const strobes = [];
   const splits = [];
-  const windSign = (seed % 2 === 0 ? 1 : -1) * (0.45 + 0.55 * R());
+  const mkSway = () => ({ swayAmp: 0.015 + 0.012 * R(), swayFreq: 1.85 + 0.95 * R() });
 
   if (kind === "grand_kamuro") {
-    // Gran Crisantemo Imperiale: corona dorata organica i cui raggi reali curvano e piovono continui fino al lago!
+    // Gran Crisantemo Imperiale: corona dorata organica i cui raggi reali dopo lo scoppio cadono dritti oscillando lievemente!
     const N = 195;
     for (let i = 0; i < N; i++) {
       const y = 1 - (i / (N - 1)) * 2;
@@ -888,10 +893,10 @@ function createShellRays(kind, seed, customCol) {
         colLate: longWeep ? [1.00, 0.64, 0.20] : [0.96, 0.48, 0.16],
         twPh: R() * TAU,
         drag: 1.46 + 0.34 * R(),
-        grav: longWeep ? (0.24 + 0.10 * R()) : (0.18 + 0.06 * R()),
-        drift: windSign * (0.35 + 0.65 * R()),
-        life: longWeep ? (5.80 + 2.50 * R()) : (3.40 + 1.15 * R()),
-        tailSteps: longWeep ? 19 : 12,
+        grav: longWeep ? (0.28 + 0.10 * R()) : (0.22 + 0.07 * R()),
+        ...mkSway(),
+        life: longWeep ? (5.80 + 2.50 * R()) : (3.60 + 1.15 * R()),
+        tailSteps: longWeep ? 19 : 13,
         weeping: longWeep
       });
     }
@@ -987,9 +992,9 @@ function createShellRays(kind, seed, customCol) {
         colLate: [0.54, 0.34, 1.00],
         twPh: R() * TAU,
         drag: 1.42 + 0.36 * R(),
-        grav: longTail ? (0.20 + 0.07 * R()) : (0.12 + 0.04 * R()),
-        drift: windSign * (0.30 + 0.50 * R()),
-        life: longTail ? (4.60 + 1.80 * R()) : (2.95 + 0.75 * R()),
+        grav: longTail ? (0.26 + 0.08 * R()) : (0.18 + 0.05 * R()),
+        ...mkSway(),
+        life: longTail ? (4.80 + 1.80 * R()) : (3.10 + 0.75 * R()),
         tailSteps: longTail ? 16 : 11,
         weeping: longTail
       });
@@ -1070,10 +1075,10 @@ function createShellRays(kind, seed, customCol) {
           col: f === 0 ? [1.00, 0.94, 0.78] : mainC,
           colLate: [0.96, 0.28, 0.16],
           twPh: R() * TAU,
-          drag: 1.12 + 0.18 * R(),
-          grav: 0.34 + 0.08 * R(),
-          drift: windSign * (0.25 + 0.45 * R()),
-          life: 4.10 + 1.25 * R(),
+          drag: 1.14 + 0.18 * R(),
+          grav: 0.36 + 0.08 * R(),
+          ...mkSway(),
+          life: 4.20 + 1.25 * R(),
           tailSteps: 19,
           weeping: true
         });
@@ -1096,6 +1101,8 @@ function createShellRays(kind, seed, customCol) {
           twPh: R() * TAU,
           drag: 0.74 + 0.10 * R(),
           grav: 0.26 + 0.05 * R(),
+          keepArc: true,
+          ...mkSway(),
           life: 3.45 + 0.70 * R(),
           tailSteps: 22
         });
@@ -1118,9 +1125,9 @@ function createShellRays(kind, seed, customCol) {
         colLate: isRuby ? [1.00, 0.18, 0.52] : [0.76, 0.28, 1.00],
         lateStart: 0.16,
         twPh: R() * TAU,
-        drag: 1.24 + 0.28 * R(),
-        grav: 0.25 + 0.08 * R(),
-        drift: windSign * (0.30 + 0.55 * R()),
+        drag: 1.26 + 0.28 * R(),
+        grav: 0.28 + 0.08 * R(),
+        ...mkSway(),
         life: 5.50 + 2.30 * R(),
         tailSteps: 19,
         weeping: true
@@ -1153,9 +1160,9 @@ function createShellRays(kind, seed, customCol) {
         col: i % 2 === 0 ? [0.98, 0.96, 0.88] : null,
         colLate: [0.96, 0.70, 0.28],
         twPh: R() * TAU,
-        drag: 1.16 + 0.24 * R(),
-        grav: 0.29 + 0.09 * R(),
-        drift: windSign * (0.45 + 0.65 * R()),
+        drag: 1.18 + 0.24 * R(),
+        grav: 0.32 + 0.09 * R(),
+        ...mkSway(),
         life: 5.90 + 2.40 * R(),
         tailSteps: 21,
         weeping: true
@@ -1178,9 +1185,9 @@ function createShellRays(kind, seed, customCol) {
         colLate: [0.10, 0.76, 0.86],
         twPh: R() * TAU,
         drag: 1.44 + 0.28 * R(),
-        grav: weep ? (0.22 + 0.07 * R()) : (0.14 + 0.05 * R()),
-        drift: windSign * (0.25 + 0.45 * R()),
-        life: weep ? (4.80 + 1.80 * R()) : (3.10 + 0.75 * R()),
+        grav: weep ? (0.26 + 0.08 * R()) : (0.18 + 0.05 * R()),
+        ...mkSway(),
+        life: weep ? (4.80 + 1.80 * R()) : (3.20 + 0.75 * R()),
         tailSteps: weep ? 17 : 12,
         weeping: weep
       });
@@ -1269,8 +1276,9 @@ function createShellRays(kind, seed, customCol) {
         col: (i % 5 === 0) ? cCore : cMain,
         twPh: R() * TAU,
         drag: 1.54 + 0.28 * R(),
-        grav: 0.16 + 0.04 * R(),
-        life: 2.90 + 0.70 * R(),
+        grav: 0.22 + 0.06 * R(),
+        ...mkSway(),
+        life: 3.15 + 0.75 * R(),
         tailSteps: 11
       });
     }
@@ -1804,7 +1812,7 @@ function renderHanabiShell(shell, age, projectLocal, anchorPos, flashAcc) {
     }
   }
 
-  // 3. Peonie multicolori annidate (Grand Kamuro & Senrin Mille Fiori — scie sub-cell setose!)
+  // 3. Peonie multicolori annidate (Grand Kamuro & Senrin Mille Fiori — dopo lo scoppio cadono dritte oscillando lievemente!)
   for (let b = 0; b < D.subBlooms.length; b++) {
     const sb = D.subBlooms[b];
     const sbLife = sb.life || 2.35;
@@ -1812,7 +1820,7 @@ function renderHanabiShell(shell, age, projectLocal, anchorPos, flashAcc) {
     if (sa < 0 || sa > sbLife) continue;
     const fade = smoother(sa / 0.12) * ((1 - sa / sbLife) ** 1.25);
     const cx = sb.ox * sc;
-    const cy = sb.oy * sc - 0.06 * sa * sa * sc;
+    const cy = sb.oy * sc - 0.12 * sa * sc;
     const cz = sb.oz * sc;
     for (let j = 0; j < sb.rays.length; j++) {
       const rj = sb.rays[j];
@@ -1820,8 +1828,11 @@ function renderHanabiShell(shell, age, projectLocal, anchorPos, flashAcc) {
       for (let s = 0; s < 6; s++) {
         const ta = sa - s * 0.040;
         if (ta < 0) break;
-        const sp = (1 - Math.exp(-2.3 * ta)) / 2.3 * sc;
-        const pr = projectLocal(shell, cx + rj.dx * sp, cy + rj.dy * sp - 0.07 * ta * ta * sc, cz + rj.dz * sp);
+        const spH = (1 - Math.exp(-3.0 * ta)) / 2.3 * sc;
+        const spV = (1 - Math.exp(-2.3 * ta)) / 2.3 * sc;
+        const fallDrop = (0.20 / 2.3) * (ta - (1 - Math.exp(-2.3 * ta)) / 2.3) * sc;
+        const sway = 0.016 * smoother((ta - 0.30) / 0.55) * Math.sin(ta * 2.35 + rj.twPh) * sc;
+        const pr = projectLocal(shell, cx + rj.dx * spH + sway, cy + rj.dy * spV - fallDrop, cz + rj.dz * spH);
         if (pr.r >= HORIZON_ROW + 0.2) { prev = null; continue; }
         const tw = 0.64 + 0.36 * Math.sin(sa * 15 + rj.twPh);
         const lum = fade * softHorizon(pr.r) * ((1 - s / 6) ** 1.15) * tw * (s === 0 ? 1.28 : 0.68);
@@ -1838,7 +1849,7 @@ function renderHanabiShell(shell, age, projectLocal, anchorPos, flashAcc) {
     }
   }
 
-  // 4. Crossette organiche a 3-4 schegge nate sul punto esatto della punta del raggio padre!
+  // 4. Crossette organiche a 3-4 schegge: dopo lo split cadono dritte con lieve oscillazione!
   if (D.splits) {
     for (let i = 0; i < D.splits.length; i++) {
       const sp = D.splits[i];
@@ -1858,10 +1869,13 @@ function renderHanabiShell(shell, age, projectLocal, anchorPos, flashAcc) {
         for (let s = 0; s < 8; s++) {
           const ta = sa - s * 0.038;
           if (ta < 0) break;
-          const u = (1 - Math.exp(-2.0 * ta)) / 2.0 * sc;
-          const lx = bx + arm[0] * u;
-          const ly = by + arm[1] * u - 0.14 * ta * ta * sc;
-          const lz = bz + arm[2] * u;
+          const uH = (1 - Math.exp(-2.8 * ta)) / 2.0 * sc;
+          const uV = (1 - Math.exp(-2.0 * ta)) / 2.0 * sc;
+          const drop = (0.28 / 2.0) * (ta - (1 - Math.exp(-2.0 * ta)) / 2.0) * sc;
+          const sway = 0.018 * smoother((ta - 0.25) / 0.50) * Math.sin(ta * 2.25 + i * 1.7 + a * 2.1) * sc;
+          const lx = bx + arm[0] * uH + sway;
+          const ly = by + arm[1] * uV - drop;
+          const lz = bz + arm[2] * uH;
           const pr = projectLocal(shell, lx, ly, lz);
           if (pr.r >= HORIZON_ROW + 0.2) { prev = null; continue; }
           const lum = fade * softHorizon(pr.r) * ((1 - s / 8) ** 1.15) * (s === 0 ? 1.32 : 0.76);
@@ -1875,7 +1889,7 @@ function renderHanabiShell(shell, age, projectLocal, anchorPos, flashAcc) {
     }
   }
 
-  // 5. Scintille stroboscopiche ancorate ESATTAMENTE alle traiettorie dei raggi reali!
+  // 5. Scintille stroboscopiche ancorate ai raggi reali: cadono dritte con lieve oscillazione!
   if (D.strobes) {
     for (let i = 0; i < D.strobes.length; i++) {
       const st = D.strobes[i];
@@ -1885,15 +1899,16 @@ function renderHanabiShell(shell, age, projectLocal, anchorPos, flashAcc) {
       const pulse = Math.max(0, Math.sin(sa * st.freq + st.ph)) ** 3;
       const lum0 = env * pulse * 1.15;
       if (lum0 < 0.12) continue;
+      const sway = 0.018 * Math.sin(age * 2.10 + st.ph) * sc;
       let lx, ly, lz;
       if (st.parentIdx !== undefined && D.rays[st.parentIdx]) {
         const [bx, by, bz] = evalRayPos(D.rays[st.parentIdx], st.delay, sc);
-        lx = bx;
-        ly = by - (st.fall || 0.10) * sa * sc;
+        lx = bx + sway;
+        ly = by - (st.fall || 0.12) * sa * sc;
         lz = bz;
       } else {
-        lx = (st.ox || 0) * sc;
-        ly = (st.oy || 0) * sc - 0.08 * sa * sc;
+        lx = (st.ox || 0) * sc + sway;
+        ly = (st.oy || 0) * sc - 0.10 * sa * sc;
         lz = (st.oz || 0) * sc;
       }
       const pr = projectLocal(shell, lx, ly, lz);
